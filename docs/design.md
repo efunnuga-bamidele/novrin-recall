@@ -10,15 +10,15 @@ These come before every feature. When a rule and a feature disagree, the feature
 
 1. **Only folders the user picked are read.** Before a folder is picked nothing is read at all. The app never asks for Full Disk Access.
 2. **Files are only read, never changed.** They are opened for reading only; not even the time of the last reading is set.
-3. **Nothing leads outside.** Symbolic links and aliases are not followed. After opening a file the app asks macOS where that file really is, and closes it unread when that is not inside the picked folder. A folder that was replaced by another one (another disk with the same name) is not read until it is picked again.
+3. **Nothing leads outside.** Symbolic links and aliases are not followed. The app goes down to a file folder by folder, from the picked one, and follows no link on the way; so it cannot end up anywhere else. A folder that was replaced by another one (another disk with the same name) is not read until it is picked again.
 4. **Some things are never read**, wherever they are:
-   - hidden files and folders, and everything inside packages such as apps and photo libraries;
+   - hidden files and folders, and everything inside packages such as apps and photo libraries: those that macOS knows, and a list for others;
    - names that look like secrets: `.env`, key and certificate files, password lists and password safes, wallets, recovery codes (the whole list is in `Rules.swift`). A folder with such a name is left out as a whole;
    - text files that hold a private key, whatever their name;
    - mail, browser profiles, the `Library` folders and the folder of the app itself.
-5. **Taking a folder out deletes everything about it**: names, text, word lists and vectors. The database is then written anew, so that no rest stays in free space. The same is done for a file that is deleted, renamed to a secret name, or changed, at the latest when the app comes to rest.
+5. **Taking a folder out deletes everything about it**: names, text, word lists and vectors. The database is then written anew, so that no rest stays in free space. The text of a file that is deleted, renamed to a secret name, or changed is overwritten in the database, and the log beside it is emptied, at the latest when the app comes to rest. When deleting fails, it is tried again until it works, also after a restart.
 6. **No network.** The app has no code that uses it. It does not ask macOS to download language models either. Files that are only in iCloud are listed, not fetched.
-7. **Files come from strangers.** They are taken apart in a helper process that macOS locks in (see "The reader"). It can reach neither the network nor any file, and is ended when it takes too long or too much memory. One bad file never stops the rest.
+7. **Files come from strangers.** They are taken apart in a helper process that macOS locks in (see "The reader"). It can reach neither the network nor the files of the user, and is ended when it takes too long or too much memory. One bad file never stops the rest.
 8. **The index can always be made anew.** The files are the truth, the index is a copy. A damaged index is thrown away and made again from the list of folders.
 9. **Honest results.** Every result says whether it was found by the same words or by similar meaning. The app says how well search by meaning works in the languages it found.
 
@@ -45,11 +45,14 @@ Limits for each file: 200 MB (texts and web pages 30 MB), 3,000 pages, 150 pages
 The app starts itself a second time as a helper with `--reader`, inside a macOS sandbox (`sandbox-exec`):
 
 - no network, no writing, no starting of programs;
-- no reading of anything in `/Users`, `/Volumes` or temporary folders. The app opens the file and hands over its contents through a pipe.
-- The answer comes back page by page. The app believes nothing in it: sizes are limited, and it is only ever treated as text.
+- no reading of anything in `/Users`, `/Volumes`, `/Applications`, temporary folders or the settings of the Mac. What belongs to macOS itself can be read. The app opens the file and hands over its contents through a pipe;
+- no changing of settings, no keychain, no messages to other programs that macOS lets one forbid here. This is a list of what is forbidden, not of what is allowed: Apple's text recognition needs too many parts of macOS for that.
+- The answer comes back page by page. The app believes nothing in it: sizes are limited, text is only treated as text, and a preview comes as bare dots, so that the app never takes apart a picture itself.
 - 60 seconds without a sign of life, 10 minutes in all, or more than 2 GB of memory end it. A file that ends the reader twice is listed and not tried again until it changes.
 
-Text recognition needs models that macOS prepares once for each app, in `~/Library/Caches`. That takes a minute or two; the other files are read meanwhile. Only for this, the helper is started with leave to write to that one folder, and it is given an invented picture, never a file of the user. Without `sandbox-exec` nothing is read; there is no second way.
+Text recognition needs models that macOS prepares once for each app, in `~/Library/Caches`. That takes a minute or two; the other files are read meanwhile. Only for this, the helper is started with leave to write to that one folder, and it is given an invented picture, never a file of the user. macOS refuses now and then while it is busy; then it is tried again, for some minutes. Without `sandbox-exec` nothing is read; there is no second way.
+
+In the packaged app the helper is a second program, `Contents/Helpers/NovrinRecallReader`, the same code. Started from `Contents/MacOS` it counts as an app, and then Apple's text recognition crashes inside the lock. When the helper does not work at all, the app says so and keeps the files waiting, instead of listing each as unreadable.
 
 ZIP files are read by the app's own reader, which counts what really comes out and checks the checksum. XML with a document type or entities is refused.
 
@@ -70,7 +73,7 @@ Index.noindex/        Spotlight leaves folders with this ending alone
 
 A file is replaced in one transaction: it is in the index as it was, or as it is. After a crash the app goes on where it stopped. The state "being read" is written first, so a file that takes the whole app down is noticed.
 
-**Changes.** macOS tells the app which folders changed (FSEvents). These are listed again after a pause, and everything is compared at each start. A file with the same file number, size and time under another name was moved; its text is not read again. A file is only forgotten when its folder could be listed and it was not there. A folder that is away (unplugged disk) keeps its index.
+**Changes.** macOS tells the app which folders changed (FSEvents). These are listed again after a pause, and everything is compared at each start. A file with the same file number, size and time under another name was moved; its text is not read again. A file is only forgotten when its folder could be listed and it was not there. In a folder with more than a million files nothing is read any more, and the window says so. A folder that is away (unplugged disk) keeps its index.
 
 **Calm.** One file at a time, with the lowest priority of macOS. It waits on battery and in Low Power Mode unless the user allows it, and when the Mac gets hot. A paused folder stays searchable but is neither listed nor read. Pictures come last, because they take longest.
 

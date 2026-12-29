@@ -47,6 +47,7 @@ final class Store: @unchecked Sendable {
         Darwin.close(f)
         let d = try Database(file)
         db = d
+        live.withLock { inUse = d }
         try d.run("pragma journal_mode=wal"); try d.run("pragma synchronous=normal"); try d.run("pragma secure_delete=on"); try d.run("pragma foreign_keys=on"); try d.run("pragma cache_size=-32000")
         try d.run("create table if not exists meta(key text primary key, value text) without rowid")
         if let v = try d.string("select value from meta where key='version'"), v != Self.version { throw Database.Fault(code: -1, text: "older") }
@@ -65,7 +66,8 @@ final class Store: @unchecked Sendable {
             let system = ProcessInfo.processInfo.operatingSystemVersionString
             let old = try d.string("select value from meta where key='system'")
             needsRebuild = old != nil && old != system
-            try d.run("insert or replace into meta values('system',?)", [.text(system)])
+            // An older one is only replaced once the word lists were made anew
+            if !needsRebuild { try d.run("insert or replace into meta values('system',?)", [.text(system)]) }
         }
         hasPurged = try d.string("select value from meta where key='purged'") == "1"
         // After a crash the write-ahead file can still hold what was deleted
@@ -75,7 +77,13 @@ final class Store: @unchecked Sendable {
         second = try Database(file, readOnly: true)
         matrix.clear()
     }
+    private let live = NSLock()
+    private var inUse: Database?
+    /// Breaks off what the index is doing, from any thread. What was not finished is as it was before.
+    func interrupt() { live.withLock { inUse?.interrupt() } }
+    private func letGo() { live.withLock { inUse = nil } }
     private func erase() throws {
+        letGo()
         second?.close(); db?.close()
         (second, db) = (nil, nil)
         matrix.clear()
@@ -85,7 +93,7 @@ final class Store: @unchecked Sendable {
     func remake() throws { try looking.withLock { try writing.withLock { try erase(); try openBoth(); isUntidy = false } } }
     /// Leaves nothing on the disk.
     func destroy() throws { try looking.withLock { try writing.withLock { try erase(); isUntidy = false } } }
-    func close() { looking.withLock { writing.withLock { _ = try? db?.run("insert or replace into meta values('clean','1')"); second?.close(); db?.close(); (second, db) = (nil, nil) } } }
+    func close() { looking.withLock { writing.withLock { letGo(); _ = try? db?.run("insert or replace into meta values('clean','1')"); second?.close(); db?.close(); (second, db) = (nil, nil) } } }
 
     private static let closed = Trouble("The index is closed.")
     func write<T>(_ body: (Database) throws -> T) throws -> T { try writing.withLock { guard let db else { throw Self.closed }; return try body(db) } }
@@ -113,7 +121,7 @@ final class Store: @unchecked Sendable {
                     let p = r.text(1)
                     guard starts.contains(where: { isBeneath(p, $0) }) else { return }
                     let s = State(rawValue: r.int(6)) ?? .waiting
-                    known[p] = Known(id: r.int(0), x: Found(path: p, size: r.int(2), changed: r.int(3), device: r.int(4), number: r.int(5), refusal: s == .leftOut ? r.optional(7) : nil), state: s)
+                    known[p] = Known(id: r.int(0), x: Found(path: p, size: r.int(2), changed: r.int(3), device: r.int(4), number: r.int(5), refusal: s == .leftOut && r.optional(7) != Reason.key ? r.optional(7) : nil), state: s)
                 }
                 let here = Set(l.files.map(\.path))
                 // Only what was looked for and not found is gone
@@ -134,9 +142,10 @@ final class Store: @unchecked Sendable {
                         try d.run("update files set size=?,changed=?,device=?,number=?,state=0,reason=null,tries=0 where id=?", [.int(x.size), .int(x.changed), .int(x.device), .int(x.number), .int(k.id)])
                     } else if let k = movable.removeValue(forKey: Mark(number: x.number, size: x.size, changed: x.changed)) {
                         missing.removeAll { $0.id == k.id }
-                        let isSame = (k.x.path as NSString).lastPathComponent == x.name && k.x.refusal == x.refusal
+                        let isKept = x.refusal == Reason.cloud && [.read, .partly].contains(k.state)
+                        let isSame = (k.x.path as NSString).lastPathComponent == x.name && (k.x.refusal == x.refusal || isKept)
                         try d.run("update files set path=?,name=?,kind=?,device=?\(isSame ? "" : ",state=0,reason=null,tries=0") where id=?", [.text(x.path), .text(x.name), .text(Kind(name: x.name)!.rawValue), .int(x.device), .int(k.id)])
-                        if x.refusal != nil { try leaveOut(k.id, x) }
+                        if x.refusal != nil, !(isSame && isKept) { try leaveOut(k.id, x) }
                     } else {
                         try d.run("insert into files(folder,path,name,kind,size,changed,device,number,state,reason) values(?,?,?,?,?,?,?,?,?,?)", [.text(folder), .text(x.path), .text(x.name), .text(Kind(name: x.name)!.rawValue), .int(x.size), .int(x.changed), .int(x.device), .int(x.number), .int((x.refusal == nil ? State.waiting : .leftOut).rawValue), x.refusal.map { .text($0) } ?? .null])
                     }
@@ -288,6 +297,7 @@ final class Store: @unchecked Sendable {
                 var ids: [Int64] = []
                 try d.query("select id from passages") { ids.append($0.int(0)) }
                 for id in ids { if let t = try d.string("select text from passages where id=?", [.int(id)]) { try d.run("insert into words(rowid, body) values(?,?)", [.int(id), .text(Words.index(t))]) } }
+                try d.run("insert or replace into meta values('system',?)", [.text(ProcessInfo.processInfo.operatingSystemVersionString)])
             }
             needsRebuild = false
         }

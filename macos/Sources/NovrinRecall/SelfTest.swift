@@ -144,7 +144,7 @@ import SwiftUI
         await expect("the search page is there", { shows("can be found", w) || shows("Nothing has been read yet", w) })
         await type("scaffold", w)
         await expect("a word in a PDF, with its page", 30) { m.answer?.hits.first?.name == "Roof repair quote.pdf" && m.answer?.hits.first?.page == 2 && control("Roof repair quote.pdf, Page 2, Same words", w, prefix: true) != nil }
-        await expect("the page is shown as a picture", 15) { if case .picture(let d) = m.preview { return NSImage(data: d) != nil }; return false }
+        await expect("the page is shown as a picture", 15) { if case .picture(let d) = m.preview { return d.image != nil }; return false }
         await press("Open", w)
         await expect("Open opens it", { opened.last.map { $0 == ("Roof repair quote.pdf", false) } == true })
         await key(15)

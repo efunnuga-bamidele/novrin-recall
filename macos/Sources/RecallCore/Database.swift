@@ -32,6 +32,8 @@ final class Database {
     }
     deinit { close() }
     func close() { for s in kept.values { sqlite3_finalize(s) }; kept = [:]; if let d = db { sqlite3_close_v2(d) }; db = nil }
+    /// The one call that is allowed while another thread uses it.
+    func interrupt() { if let db { sqlite3_interrupt(db) } }
     private func fault(_ code: Int32) -> Fault { Fault(code: code, text: db.map { String(cString: sqlite3_errmsg($0)) } ?? "The index cannot be opened.") }
 
     private func statement(_ sql: String) throws -> OpaquePointer {

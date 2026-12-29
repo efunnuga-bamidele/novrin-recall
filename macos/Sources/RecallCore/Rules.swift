@@ -30,7 +30,7 @@ public enum Rules {
     /// Any part of the name after a dot.
     private static let secretEndings: Set<String> = Set("env pem key p12 pfx p8 pk8 der crt cer csr kdb kdbx keychain jks keystore ppk asc gpg pgp ovpn agilekeychain opvault 1pif 1pux psafe3 wallet aes tfvars netrc htpasswd mobileprovision".split(separator: " ").map(String.init))
     /// Anywhere in the name, written together or apart.
-    private static let secretPieces = ["password", "passwort", "passwoert", "passworter", "kennwort", "kennworter", "passwd", "passphrase", "passcode", "credential", "zugangsdaten", "logindaten", "logindata", "contrasena", "motdepasse", "paroladordine", "motsdepasse", "wachtwoord", "losenord", "adgangskode", "salasana", "passord", "privatekey", "seedphrase", "recoveryphrase", "recoverycode", "recoverykey", "backupcode", "mnemonic", "wallet", "masterkey", "apikey", "accesskey", "accesstoken", "secretkey", "clientsecret", "idrsa", "ided25519", "idecdsa", "iddsa", "keystore", "wiederherstellungsschlussel", "wiederherstellungscode", "パスワード", "暗証番号", "密码", "密碼", "비밀번호", "пароль", "пароли"]
+    private static let secretPieces = ["password", "passwort", "passwoert", "passworter", "kennwort", "kennworter", "passwd", "passphrase", "passcode", "credential", "zugangsdaten", "logindaten", "logindata", "contrasena", "motdepasse", "paroladordine", "motsdepasse", "wachtwoord", "losenord", "adgangskode", "salasana", "passord", "privatekey", "seedphrase", "recoveryphrase", "recoverycode", "recoverykey", "backupcode", "mnemonic", "wallet", "masterkey", "apikey", "accesskey", "accesstoken", "secretkey", "clientsecret", "idrsa", "ided25519", "idecdsa", "iddsa", "keystore", "wiederherstellungsschlussel", "wiederherstellungscode", "bitwarden", "lastpass", "keepass", "dashlane", "nordpass", "protonpass", "enpass", "pincode", "パスワード", "暗証番号", "密码", "密碼", "비밀번호", "пароль", "пароли"]
     /// Only as a word of its own: a secretary is no secret.
     private static let secretWords: Set<String> = ["secret", "secrets", "pwd", "pwds", "pw", "pins", "otp", "totp", "2fa", "mfa", "token", "tokens", "senha", "senhas", "claves", "haslo", "hasla", "sifre", "sifreler", "geheim", "tans", "tanliste", "puk"]
 
@@ -41,6 +41,8 @@ public enum Rules {
         let folded = Words.fold(spaced)
         if folded.split(separator: ".").dropFirst(name.hasPrefix(".") ? 0 : 1).contains(where: { secretEndings.contains($0.trimmingCharacters(in: .whitespaces)) }) { return true }
         let words = folded.split { !$0.isLetter && !$0.isNumber }.map(String.init), joined = words.joined()
+        // `PIN.txt`, but not `Pin board.txt`
+        if ["pin", "pins"].contains(Words.fold((spaced as NSString).deletingPathExtension).trimmingCharacters(in: .whitespaces)) { return true }
         return words.contains(where: secretWords.contains) || secretPieces.contains(where: joined.contains)
     }
     /// A text with a private key in it is not kept, whatever its name.
@@ -48,7 +50,7 @@ public enum Rules {
         text.contains("PRIVATE KEY-----") || text.contains("PRIVATE KEY BLOCK-----") || text.contains("PuTTY-User-Key-File-")
     }
 
-    private static let packages: Set<String> = Set("app bundle framework plugin kext xpc appex photoslibrary photolibrary aplibrary migratedphotolibrary musiclibrary tvlibrary imovielibrary fcpbundle theater logicx band rtfd pages numbers key xcodeproj xcworkspace playground xcassets mbox imapmbox noindex sparsebundle backupbundle dsym lproj nib scptd workflow download vmwarevm utm pvm".split(separator: " ").map(String.init))
+    private static let packages: Set<String> = Set("app bundle framework plugin prefpane saver qlgenerator mdimporter component vst vst3 dtbase2 scriv kext xpc appex photoslibrary photolibrary aplibrary migratedphotolibrary musiclibrary tvlibrary imovielibrary fcpbundle theater logicx band rtfd pages numbers key xcodeproj xcworkspace playground xcassets mbox imapmbox noindex sparsebundle backupbundle dsym lproj nib scptd workflow download vmwarevm utm pvm".split(separator: " ").map(String.init))
     private static let machineFolders: Set<String> = ["node_modules", "bower_components", "__pycache__", "deriveddata"]
     /// A folder that holds one of these belongs to a browser or a mail program, or is a `Library`.
     private static let markers: Set<String> = ["login data", "cookies.sqlite", "places.sqlite", "key4.db", "key3.db", "logins.json", "envelope index", "prefs.js", "history.db", "cookies.binarycookies", "cachedir.tag", "local state", "profiles.ini"]

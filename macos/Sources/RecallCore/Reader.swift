@@ -46,7 +46,7 @@ public enum Reader {
                     case .read:
                         let note = try Extract.read(data, name: o.name) { p in say(Wire.page, (try? JSONEncoder().encode(p)) ?? Data()) }
                         say(Wire.end, Data((note ?? "").utf8))
-                    case .show: say(Wire.picture, try Pictures.show(data, name: o.name, page: o.page, terms: Words.terms(o.question), width: min(3_000, max(100, o.width))))
+                    case .show: say(Wire.picture, try Pictures.show(data, name: o.name, page: o.page, terms: Words.terms(o.question), width: min(3_000, max(100, o.width))).wire)
                     }
                 } catch is NotReady { say(Wire.notReady, Data()) } catch { say(Wire.trouble, Data(((error as? Trouble)?.text ?? Reason.damaged).utf8)) }
             }
@@ -90,12 +90,13 @@ public final class ReaderHost: @unchecked Sendable {
         (version 1)(allow default)
         (deny network*)
         (deny file-write*)(allow file-write* (literal "/dev/null"))
-        (deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/private/var/tmp") (subpath "/Network") (subpath "/Library/Application Support"))
+        (deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/private/var/tmp") (subpath "/Network") (subpath "/Library/Application Support") (subpath "/Library/Preferences") (subpath "/Applications") (subpath "/opt") (subpath "/usr/local") (subpath "/private/etc"))
         (allow file-read-data (literal \(q(program))) (literal \(q((program as NSString).deletingLastPathComponent))) \(own))
         \(mayPrepare ? "(allow file-write* \(own))" : "")
         (deny process-fork)(deny process-exec)(allow process-exec (literal \(q(program))))
+        (deny user-preference-write)(deny distributed-notification-post)(deny authorization-right-obtain)(deny job-creation)
         (deny appleevent-send)(deny signal (target others))
-        (deny mach-lookup (global-name-regex #"^com\\.apple\\.pasteboard") (global-name-regex #"^com\\.apple\\.coreservices\\.(launchservicesd|appleevents|quarantine)") (global-name "com.apple.lsd.open") (global-name "com.apple.nsurlsessiond") (global-name-regex #"^com\\.apple\\.(metadata|spotlight)"))
+        (deny mach-lookup (global-name-regex #"^com\\.apple\\.pasteboard") (global-name-regex #"^com\\.apple\\.coreservices\\.(launchservicesd|appleevents|quarantine)") (global-name "com.apple.lsd.open") (global-name "com.apple.nsurlsessiond") (global-name "com.apple.dnssd.service") (global-name-regex #"^com\\.apple\\.(SecurityServer|securityd|secd|security\\.|tccd|accountsd|cloudd|bird|CoreLocation|identityservicesd)") (global-name-regex #"^com\\.apple\\.(metadata|spotlight)"))
         """
     }
     private static func caches(_ program: URL) -> [String] {
@@ -210,7 +211,7 @@ public final class ReaderHost: @unchecked Sendable {
     /// The pages of a file, and what was left out.
     func read(_ data: Data, name: String) throws -> (pages: [Page], note: String?) {
         var pages: [Page] = [], note: String?, room = Limits.letters * 4 + 1_000_000
-        try run(Wire.Order(job: .read, name: name), data) { kind, d in
+        do { try run(Wire.Order(job: .read, name: name), data) { kind, d in
             switch kind {
             case Wire.page:
                 room -= d.count / 2
@@ -220,14 +221,17 @@ public final class ReaderHost: @unchecked Sendable {
             case Wire.end: note = d.isEmpty ? nil : String(String(decoding: d, as: UTF8.self).prefix(300)); return true
             default: throw Fall.crashed
             }
+        } } catch Fall.slow where !pages.isEmpty {
+            // A long scan: what was read so far is worth keeping
+            note = "Reading it took too long. Only the first part is in the index."
         }
         return (pages, note)
     }
     /// A picture of a page with the words of the question marked.
-    func show(_ data: Data, name: String, page: Int, question: String, width: Int) throws -> Data {
-        var out = Data()
-        try run(Wire.Order(job: .show, name: name, page: page, question: question, width: width), data, whole: 30, quiet: 30) { kind, d in guard kind == Wire.picture else { throw Fall.crashed }; out = d; return true }
-        return out
+    func show(_ data: Data, name: String, page: Int, question: String, width: Int) throws -> Drawing {
+        var out: Drawing?
+        try run(Wire.Order(job: .show, name: name, page: page, question: question, width: width), data, whole: 30, quiet: 30) { kind, d in guard kind == Wire.picture, let p = Drawing(wire: d) else { throw Fall.crashed }; out = p; return true }
+        return out!
     }
     /// Lets macOS get its text recognition ready. Takes a minute or two the first time; the helper sees no file of the user.
     func prepare() throws {

@@ -100,7 +100,7 @@ import Testing
     @Test func marksWordsOnAPage() throws {
         let h = ReaderHost(program: program, quality: .userInitiated), d = Samples.pdf(["Heading\nThe rent is due in March"])
         let with = try h.show(d, name: "a.pdf", page: 1, question: "rent", width: 600), without = try h.show(d, name: "a.pdf", page: 1, question: "zebra", width: 600)
-        #expect(with.starts(with: [0x89, 0x50, 0x4E, 0x47]) && with != without)
+        #expect((with.width == 600 && with.image != nil) && with != without)
     }
     @Test func hangsAndFallsAreEnded() throws {
         var p = ReaderHost.Patience()
@@ -121,6 +121,12 @@ import Testing
         p = .init(); p.memory = 1 << 20
         #expect(throws: ReaderHost.Fall.memory) { try ReaderHost(program: program, patience: p).read(Samples.pdf(["a"]), name: "a.pdf") }
         _ = script
+    }
+    /// What the helper sends as a picture is only taken when width, height and length fit together.
+    @Test func picturesFromTheHelperAreChecked() {
+        func wire(_ w: UInt32, _ h: UInt32, _ dots: Int) -> Data { var d = Data(); for n in [w, h] { withUnsafeBytes(of: n.bigEndian) { d.append(contentsOf: $0) } }; return d + Data(count: dots) }
+        #expect(Drawing(wire: wire(3, 2, 24))?.image?.width == 3)
+        for bad in [wire(3, 2, 23), wire(3, 2, 25), wire(0, 2, 0), wire(.max, .max, 4), wire(0x4000_0000, 4, 0), Data(), Data(count: 7)] { #expect(Drawing(wire: bad) == nil) }
     }
     /// macOS starts a freshly downloaded app from a temporary folder, which has two names.
     @Test func readsWhenTheAppLiesInATemporaryFolder() throws {
@@ -164,5 +170,11 @@ import Testing
         }
         #expect(try run("/usr/bin/nc", ["-z", "-w", "2", "127.0.0.1", "22"]).0 != 0)
         #expect(try run("/usr/bin/env", ["/bin/echo", "started"]).1.isEmpty)
+        // Neither the settings nor the keychain of the user, nor settings of the Mac
+        let domain = "org.novrin.recall.test-\(UUID().uuidString)"
+        _ = try run("/usr/bin/defaults", ["write", domain, "a", "b"])
+        #expect(UserDefaults(suiteName: domain)?.string(forKey: "a") == nil)
+        #expect(try run("/usr/bin/security", ["list-keychains"]).1.isEmpty)
+        #expect(try run("/bin/cat", ["/etc/hosts"]).1.isEmpty)
     }
 }

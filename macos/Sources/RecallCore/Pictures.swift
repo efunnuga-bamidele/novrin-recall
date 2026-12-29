@@ -6,6 +6,37 @@ import Vision
 /// Apple's text recognition said nothing at all, not even that there is no text.
 struct NotReady: Error {}
 
+/// Bare dots, four bytes each. The helper sends them like this, so that the app never takes apart a picture that a stranger's file had a hand in.
+public struct Drawing: Equatable, Sendable {
+    public let width: Int, height: Int
+    let dots: Data
+    static let most = 12_000_000
+
+    init?(_ i: CGImage) {
+        guard i.width > 0, i.height > 0, i.width * i.height <= Self.most else { return nil }
+        var d = Data(count: i.width * i.height * 4)
+        let isDone = d.withUnsafeMutableBytes { p -> Bool in
+            guard let c = CGContext(data: p.baseAddress, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: i.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            c.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
+            return true
+        }
+        guard isDone else { return nil }
+        (width, height, dots) = (i.width, i.height, d)
+    }
+    /// Width and height, then the dots. Nil when they do not fit together.
+    init?(wire: Data) {
+        guard wire.count > 8 else { return nil }
+        func number(_ at: Int) -> Int { wire.dropFirst(at).prefix(4).reduce(0) { $0 << 8 | Int($1) } }
+        let w = number(0), h = number(4)
+        guard w > 0, h > 0, w <= Self.most, h <= Self.most, w * h <= Self.most, wire.count == 8 + w * h * 4 else { return nil }
+        (width, height, dots) = (w, h, Data(wire.dropFirst(8)))
+    }
+    var wire: Data { var d = Data(); for n in [width, height] { for k in [24, 16, 8, 0] { d.append(UInt8(n >> k & 255)) } }; return d + dots }
+    public var image: CGImage? {
+        CGDataProvider(data: dots as CFData).flatMap { CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent) }
+    }
+}
+
 enum Pictures {
     static func open(_ data: Data, side: Int = Limits.side, frame: Int = 0) throws -> CGImage {
         guard let s = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary), CGImageSourceGetCount(s) > frame, let p = CGImageSourceCopyPropertiesAtIndex(s, frame, nil) as? [CFString: Any],
@@ -55,14 +86,14 @@ enum Pictures {
         c.fillPath()
         c.setBlendMode(.normal)
     }
-    /// The page or picture with the words marked, as a PNG.
-    static func show(_ data: Data, name: String, page: Int, terms: [Words.Term], width: Int) throws -> Data {
+    /// The page or picture with the words marked.
+    static func show(_ data: Data, name: String, page: Int, terms: [Words.Term], width: Int) throws -> Drawing {
         let i: CGImage
         if Kind(name: name) == .pdf {
             guard let d = PDFDocument(data: data), !d.isLocked, let p = d.page(at: max(0, page - 1)) else { throw Trouble(Reason.damaged) }
             let box = p.bounds(for: .cropBox), turned = p.rotation % 180 != 0, w = turned ? box.height : box.width, h = turned ? box.width : box.height
             guard w > 1, h > 1, w.isFinite, h.isFinite else { throw Trouble(Reason.damaged) }
-            let k = min(Double(width) / w, Double(width) * 3 / h)
+            let k = min(Double(width) / w, Double(width) * 3 / h, (Double(Drawing.most) / (w * h)).squareRoot() * 0.99)
             let marks = p.string.map { s in Words.marks(terms, in: s).flatMap { r in p.selection(for: NSRange(r, in: s))?.selectionsByLine().map { $0.bounds(for: p) } ?? [] } } ?? []
             i = draw(NSSize(width: w * k, height: h * k)) {
                 let c = NSGraphicsContext.current!.cgContext
@@ -80,7 +111,7 @@ enum Pictures {
                 for l in found { for r in Words.marks(terms, in: l.string) { if let b = try? l.boundingBox(for: r)?.boundingBox { mark(c, VNImageRectForNormalizedRect(b, photo.width, photo.height)) } } }
             }
         }
-        guard let out = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) else { throw Trouble(Reason.damaged) }
+        guard let out = Drawing(i) else { throw Trouble(Reason.damaged) }
         return out
     }
 }

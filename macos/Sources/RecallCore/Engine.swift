@@ -29,7 +29,7 @@ public struct Status: Equatable, Sendable {
 }
 /// A piece of the text of a file, with the letters to mark.
 public struct Piece: Equatable, Sendable { public var text: String, marks: [Range<Int>], isFound: Bool }
-public enum Preview: Equatable, Sendable { case picture(Data), text([Piece]) }
+public enum Preview: Equatable, Sendable { case picture(Drawing), text([Piece]) }
 
 /// Keeps the index in step with the picked folders, one file at a time, and answers questions.
 public final class Engine: @unchecked Sendable {
@@ -120,15 +120,22 @@ public final class Engine: @unchecked Sendable {
         turn.withLock { isStopped = true; report = nil; watcher = nil; turn.broadcast() }
         host.stop(); viewer.stop(); readier.stop()
         // The file in hand is put back first, so that it does not count as one that took the app down
-        _ = ended.wait(timeout: .now() + 3)
-        store.close()
+        if ended.wait(timeout: .now() + 3) == .success { store.close() } else {
+            // Writing the index anew can take long. It is broken off and done at the next start; quitting does not wait for it
+            store.interrupt()
+            if ended.wait(timeout: .now() + 2) == .success { store.close() }
+        }
         if lock >= 0 { close(lock); lock = -1 }
     }
 
     // MARK: What the user decides
 
     public var setting: Settings { turn.withLock { settings } }
-    public func set(_ s: Settings) throws { try turn.withLock { try save(s, settingsFile); settings = s; turn.broadcast() }; if s.isPaused { host.stop() } }
+    public func set(_ s: Settings) throws { try turn.withLock { try save(s, settingsFile); 
+            // Nobody watched during the pause: what happened meanwhile is found out by listing everything
+            if settings.isPaused, !s.isPaused { for f in folders { dirty[f.id] = [""]; lastListing[f.id] = nil } }
+            settings = s; turn.broadcast() }
+        if s.isPaused { host.stop() } }
 
     /// Takes a picked folder into the list. Throws with a reason when it may not be read.
     @discardableResult public func add(_ url: URL) throws -> Folder {
@@ -267,11 +274,13 @@ public final class Engine: @unchecked Sendable {
         let store = store
         centres.open(try store.note("centres").map { Data($0.utf8) }) { try? store.note("centres", String(decoding: $0, as: UTF8.self)) }
     }
+    private func noteOwn() { var s = stat(); own = lstat(Self.real(place.path), &s) == 0 ? s.st_ino : nil }
     private func remake(_ why: String?) throws {
-        try store.remake()
-        try useModels()
+        // When it fails it is tried again until it works: the user may have asked for everything to be deleted
+        do { try store.remake(); try useModels() } catch { turn.withLock { wantsRemake = true; isOpen = false }; throw error }
+        noteOwn()
         held = [:]
-        turn.withLock { if let why { news = why }; known = []; for f in folders { dirty[f.id] = [""]; lastListing[f.id] = nil } }
+        turn.withLock { isOpen = true; if let why { news = why }; known = []; for f in folders { dirty[f.id] = [""]; lastListing[f.id] = nil } }
     }
     private func set(_ d: Status.Doing) {
         // Whatever comes after a file can take long, so the window hears of it at once
@@ -298,15 +307,14 @@ public final class Engine: @unchecked Sendable {
     }
 
     private func step() throws -> Bool {
+        if turn.withLock({ let w = wantsRemake; wantsRemake = false; return w }) { set(.deleting); try remake(nil); tell(always: true); return true }
         if !turn.withLock({ isOpen }) {
             let isNew = try store.open()
             try useModels()
-            var s = stat()
-            own = lstat(Self.real(place.path), &s) == 0 ? s.st_ino : nil
+            noteOwn()
             turn.withLock { isOpen = true; if isNew { news = "The index was damaged or from another version. It is made anew from your files." } }
             tell(always: true)
         }
-        if turn.withLock({ let w = wantsRemake; wantsRemake = false; return w }) { set(.deleting); try remake(nil); tell(always: true); return true }
         // Deleting comes before everything, also on battery
         if let left = turn.withLock({ () -> [String]? in defer { wantsPurge = false }; return wantsPurge ? folders.map(\.id) : nil }) {
             do {
@@ -323,6 +331,8 @@ public final class Engine: @unchecked Sendable {
         // Listing costs little and finds out what was deleted, so it goes on on battery too
         if try takeLists() { return true }
         let now = Date.now
+        // Folders that were away may be back
+        turn.withLock { for f in all where !f.isPaused && troubles[f.id] != nil && now.timeIntervalSince(lastListing[f.id] ?? .distantPast) > 60 { dirty[f.id] = [""] } }
         let starts = turn.withLock { () -> [(Folder, Set<String>)] in
             var out: [(Folder, Set<String>)] = []
             for f in all where !f.isPaused && listing[f.id] == nil {
@@ -369,8 +379,6 @@ public final class Engine: @unchecked Sendable {
         self.set(.resting)
         if restSince == nil { restSince = .now; host.stop() }
         if let r = restSince, Date.now.timeIntervalSince(r) > 120 { meaning.rest(); asking.rest(); restSince = .distantFuture }
-        // Folders that were away may be back
-        turn.withLock { for f in all where !f.isPaused && troubles[f.id] != nil && now.timeIntervalSince(lastListing[f.id] ?? .distantPast) > 60 { dirty[f.id] = [""] } }
         return false
     }
     private func tidy() throws { if store.isUntidy { try store.tidy(whole: false) } }
@@ -403,7 +411,7 @@ public final class Engine: @unchecked Sendable {
         case .success(let l):
             do { try store.apply(l, folder: id, starts: places.sorted()) } catch { turn.withLock { dirty[id, default: []].formUnion(places) }; throw error }
             held = held.filter { $0.value != id }
-            turn.withLock { troubles[id] = !l.isWhole ? "There are more than a million files in it. Please pick smaller folders." : l.closed.contains("") ? "macOS does not let the app list this folder." : nil; known.insert(id) }
+            turn.withLock { troubles[id] = !l.isWhole ? "There are more than a million files in it. Please pick smaller folders. Texts of files that were deleted from it stay in the index until you take it out." : l.closed.contains("") ? "macOS does not let the app list this folder." : nil; known.insert(id) }
         case .failure(let e):
             // What is known stays: an unplugged disk is not a deleted folder
             turn.withLock {
@@ -481,7 +489,13 @@ public final class Engine: @unchecked Sendable {
         guard let isNew else { return false }
         if isNew {
             let t = Thread { [weak self, readier] in
-                let isDone = (try? readier.prepare()) != nil
+                // macOS refuses now and then while it is busy, and works a little later
+                var isDone = false
+                for pause in [0, 5, 15, 30, 60, 120] {
+                    for _ in 0..<pause * 5 { usleep(200_000); if self?.turn.withLock({ self!.isStopped }) ?? true { return } }
+                    isDone = (try? readier.prepare()) != nil
+                    if isDone { break }
+                }
                 guard let self else { return }
                 // The helper that reads has to begin again to see it
                 host.stop()

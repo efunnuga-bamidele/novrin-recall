@@ -214,10 +214,9 @@ private struct PreviewPane: View {
     @ViewBuilder private func content(_ h: Hit) -> some View {
         switch model.preview {
         case .picture(let d):
-            if let i = NSImage(data: d) {
+            if let i = d.image {
                 SteadyScroll(side: 12) { w in
-                    Image(nsImage: i).resizable().frame(width: w, height: w * i.size.height / max(1, i.size.width)).clipShape(.rect(cornerRadius: 6)).padding(.top, 12)
-                        .accessibilityLabel("\(h.place.isEmpty ? "The picture" : h.place) of \(h.name). \(h.passage)")
+                    Image(i, scale: 1, label: Text("\(h.place.isEmpty ? "The picture" : h.place) of \(h.name). \(h.passage)")).resizable().frame(width: w, height: w * Double(d.height) / Double(d.width)).clipShape(.rect(cornerRadius: 6)).padding(.top, 12)
                 }
             }
         case .text(let all):

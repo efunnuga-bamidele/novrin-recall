@@ -63,13 +63,17 @@ enum Walker {
         // Down to where it starts, with the same rules on the way
         var f = top, at = ""
         for part in start.split(separator: "/").map(String.init) {
-            if refused(folder: part) { close(f); return out }
+            // A change deep inside a mail folder does not make it readable
+            if refused(folder: part) || isPackage(root + "/" + (at.isEmpty ? part : at + "/" + part)) { close(f); return out }
+            guard let names = names(of: f) else { close(f); out.closed.append(at); return out }
+            if Rules.isProgramFolder(((at.isEmpty ? root : at) as NSString).lastPathComponent, holding: names) { close(f); return out }
             let next = openat(f, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC), code = errno
             close(f)
             at += (at.isEmpty ? "" : "/") + part
             guard next >= 0 else { if code != ENOENT && code != ENOTDIR && code != ELOOP { out.closed.append(at) }; return out }
             var s = stat()
-            guard fstat(next, &s) == 0, s.st_dev == base.st_dev, s.st_ino != own else { close(next); return out }
+            guard fstat(next, &s) == 0, s.st_dev == base.st_dev, s.st_ino != own, s.st_flags & UInt32(UF_HIDDEN) == 0 else { close(next); return out }
+            if s.st_flags & UInt32(SF_DATALESS) != 0 { close(next); out.closed.append(at); return out }
             f = next
         }
         func walk(_ f: Int32, _ path: String, _ depth: Int) {
@@ -84,7 +88,7 @@ enum Walker {
                 count += 1
                 if count > Limits.entries || isCancelled() { out.isWhole = false; return }
             }
-            if Rules.isProgramFolder((path as NSString).lastPathComponent, holding: names) { return }
+            if Rules.isProgramFolder(((path.isEmpty ? root : path) as NSString).lastPathComponent, holding: names) { return }
             for n in names.sorted() {
                 if !out.isWhole { return }
                 var s = stat()
@@ -92,7 +96,7 @@ enum Walker {
                 let below = path.isEmpty ? n : path + "/" + n
                 switch s.st_mode & S_IFMT {
                 case S_IFDIR:
-                    if refused(folder: n) || s.st_dev != base.st_dev || s.st_ino == own { continue }
+                    if refused(folder: n) || s.st_dev != base.st_dev || s.st_ino == own || isPackage(root + "/" + below) { continue }
                     // Listing a folder that is only in iCloud would fetch it
                     if s.st_flags & UInt32(SF_DATALESS) != 0 || depth >= Limits.depth { out.closed.append(below); continue }
                     let next = openat(dirfd(d), n, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -111,6 +115,19 @@ enum Walker {
         walk(f, at, 0)
         return out
     }
+    /// What stands in an open folder, or nil when it cannot be listed.
+    private static func names(of f: Int32) -> [String]? {
+        guard let d = fdopendir(openat(f, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)) else { return nil }
+        defer { closedir(d) }
+        var out: [String] = []
+        while let e = readdir(d) {
+            if let n = withUnsafePointer(to: &e.pointee.d_name, { $0.withMemoryRebound(to: CChar.self, capacity: Int(e.pointee.d_namlen) + 1) { String(validatingCString: $0) } }) { out.append(n) }
+            if out.count > Limits.entries { return nil }
+        }
+        return out
+    }
+    /// Folders that the Finder shows as one file; which ones depends on the apps of this Mac.
+    private static func isPackage(_ path: String) -> Bool { (try? URL(fileURLWithPath: path, isDirectory: true).resourceValues(forKeys: [.isPackageKey]).isPackage) == true }
     private static func refused(folder n: String) -> Bool { n.hasPrefix(".") || Rules.looksSecret(n) || Rules.isPackage(n) || Rules.isMachineFolder(n) }
 
     /// The contents of a file, when it is still the file that was listed. Goes down folder by folder, so no link on the way can lead outside.
@@ -127,6 +144,8 @@ enum Walker {
             guard next >= 0 else { throw errno == ENOENT || errno == ELOOP || errno == ENOTDIR ? Changed() : Trouble(errno == EPERM || errno == EACCES ? Reason.forbidden : errno == EDEADLK ? Reason.cloud : String(cString: strerror(errno))) }
             close(f)
             f = next
+            var s = stat()
+            guard fstat(f, &s) == 0, s.st_flags & UInt32(UF_HIDDEN) == 0 else { throw Changed() }
         }
         var s = stat()
         guard fstat(f, &s) == 0, s.st_mode & S_IFMT == S_IFREG, s.st_dev == base.st_dev, matches(s, x) else { throw Changed() }

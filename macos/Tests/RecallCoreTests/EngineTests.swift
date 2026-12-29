@@ -59,6 +59,43 @@ func holds(_ place: URL, _ marker: String) -> [String] {
         // What a file once said is gone from the disk too
         for w in ["zebrafinch", "pangolinhouse"] { #expect(holds(b.box.place, w) == [], "\(w)") }
     }
+    @Test func whatHappensDuringThePauseIsNoticedAfterIt() throws {
+        let b = Bed()
+        b.box.write("a.txt", "The zebrafinch sings.")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.rest()
+        var s = b.engine.setting
+        s.isPaused = true
+        try b.engine.set(s)
+        b.until("paused") { b.notes.turn.withLock { b.notes.last.doing == .waiting("Paused") } }
+        // Long enough that the news of macOS about it are gone too
+        try FileManager.default.removeItem(at: b.box.docs.appendingPathComponent("a.txt"))
+        b.box.write("b.txt", "The walruskeeper is here.")
+        usleep(3_500_000)
+        s.isPaused = false
+        try b.engine.set(s)
+        b.until("noticed", 15) { b.names("zebrafinch").isEmpty && b.names("walruskeeper") == ["b.txt"] }
+        b.until("rest", 15) { b.engine.isAtRest }
+        #expect(holds(b.box.place, "zebrafinch") == [])
+    }
+    @Test func deletingEverythingIsTriedUntilItWorks() throws {
+        let b = Bed()
+        b.box.write("a.txt", "The zebrafinch sings.")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.rest()
+        let place = b.box.place.appendingPathComponent("Index.noindex").path
+        chmod(place, 0o500)
+        try b.engine.deleteEverything()
+        b.until("told") { b.notes.turn.withLock { b.notes.last.trouble != nil } }
+        #expect(holds(b.box.place, "zebrafinch") != [])
+        chmod(place, 0o700)
+        b.until("deleted", 25) { holds(b.box.place, "zebrafinch") == [] }
+        // And the app can be used again
+        try b.engine.add(b.box.docs)
+        b.until("read again") { b.names("zebrafinch") == ["a.txt"] }
+    }
     @Test func aBrokenHelperBlamesNoFile() throws {
         let b = Bed(program: URL(fileURLWithPath: "/usr/bin/false"))
         b.box.write("one.txt", "The zebrafinch sings.")
@@ -271,9 +308,25 @@ struct WalkerTests {
         try hidden.setResourceValues(v)
         #expect(try Walker.list(root: b.docs.path, Walker.identity(b.docs.path)!).files.map(\.path) == ["ok.txt"])
     }
+    /// The way the engine lists after a change: from the changed folder, not from the top.
+    @Test func leavesItOutAlsoWhenOnlyThatFolderChanged() throws {
+        let b = Sandbox()
+        for p in ["ok/a.txt", "Profile/cookies.sqlite", "Profile/storage/f.txt", "Library/Preferences/x.txt", "Library/Other/y.txt", "Old.prefPane/Contents/g.txt", "Some.novrinunknown/h.txt"] { b.write(p, "x") }
+        var hidden = b.write("flag/below/m.txt", "x").deletingLastPathComponent().deletingLastPathComponent()
+        var v = URLResourceValues(); v.isHidden = true
+        try hidden.setResourceValues(v)
+        let id = Walker.identity(b.docs.path)!
+        for start in ["Profile", "Profile/storage", "Library/Other", "Library/Preferences", "Old.prefPane/Contents", "flag", "flag/below"] { #expect(try Walker.list(root: b.docs.path, id, start: start).files.isEmpty, "\(start)") }
+        #expect(try Walker.list(root: b.docs.path, id, start: "ok").files.map(\.path) == ["ok/a.txt"])
+        #expect(try Walker.list(root: b.docs.path, id).files.map(\.path) == ["Some.novrinunknown/h.txt", "ok/a.txt"])
+        // A folder that was hidden after it was listed is not read either
+        var x = try Walker.list(root: b.docs.path, id, start: "ok").files[0]
+        x.path = "flag/below/m.txt"
+        #expect(throws: (any Error).self) { try Walker.read(root: b.docs.path, id, x) }
+    }
     @Test func knowsNamesThatLookSecret() {
-        for n in [".env", "prod.env", ".env.local", "id_rsa.txt", "Passwords.xlsx", "myPasswords.txt", "Passwörter 2026.docx", "wallet.txt", "recovery-codes.pdf", "seed phrase.txt", "server.pem", "vault.kdbx", "API Key.txt", "client_secret.txt", "contraseñas.txt", "mots de passe.txt", "パスワード.txt", "PINs.txt"] { #expect(Rules.looksSecret(n), "\(n)") }
-        for n in ["Secretary.docx", "Pinselstriche.pdf", "Keynote notes.pdf", "monkey.txt", "Environment.pdf", "tokenizer notes.md", "invoice.pdf", "Urlaub.txt", "Geheimnisse des Gartens.pdf"] { #expect(!Rules.looksSecret(n), "\(n)") }
+        for n in [".env", "prod.env", ".env.local", "id_rsa.txt", "Passwords.xlsx", "myPasswords.txt", "Passwörter 2026.docx", "wallet.txt", "recovery-codes.pdf", "seed phrase.txt", "server.pem", "vault.kdbx", "API Key.txt", "client_secret.txt", "contraseñas.txt", "mots de passe.txt", "パスワード.txt", "PINs.txt", "PIN.txt", "bitwarden_export_2026.csv", "lastpass_export.csv"] { #expect(Rules.looksSecret(n), "\(n)") }
+        for n in ["Secretary.docx", "Pinselstriche.pdf", "Keynote notes.pdf", "monkey.txt", "Environment.pdf", "tokenizer notes.md", "invoice.pdf", "Urlaub.txt", "Geheimnisse des Gartens.pdf", "Pin board ideas.txt"] { #expect(!Rules.looksSecret(n), "\(n)") }
     }
     @Test func refusesFoldersOfTheSystem() {
         for p in ["/", "/Users", "/Volumes", "/Library/Fonts", "/System/x", "/Applications", "/Users/x/Library/Mail", "/Users/x/.ssh", "/Users/x/a/.git/b", "/Users/x/Passwords", "/Users/x/A.app"] { #expect(Rules.refusal(p, home: "/Users/x") != nil, "\(p)") }
