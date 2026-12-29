@@ -58,7 +58,7 @@ How this was measured, and all rules, are in [docs/design.md](docs/design.md).
 
 ## Limits
 
-- The first time takes a while: about a quarter of an hour for 20,000 short texts, longer for long PDFs and many pictures. You can search meanwhile.
+- The first time takes a while: about 20 minutes for 20,000 short texts, longer for long PDFs and many pictures. You can search meanwhile.
 - With a new version, macOS needs a minute or two to get its text recognition ready. Pictures come after that.
 - Text recognition reads clear print well, handwriting often not.
 - It works only while it is open. It does not start by itself when you log in.

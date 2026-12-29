@@ -122,6 +122,8 @@ Local snapshots that macOS makes of the whole disk can hold deleted data for abo
 
 `swift test --filter findsWhatWasMeant` measures this again, and fails when it gets clearly worse.
 
+**How quick it is.** 20,000 invented texts of 18 sentences, on an M1 Max that was busy with other work: read in 19 minutes, meanings worked out in 1 more. The first search takes 0.15 s, later ones 0.03 to 0.09 s, "more like this" 0.04 s. A new file is found after 2.5 s. The index is 54 MB; the measuring program used 70 MB of memory, without the helper. Large PDFs and pictures were not part of it and take longer. `RECALL_BIG=20000 swift test --filter BigTests` measures it again.
+
 ## Parts
 
 | Target | What |
