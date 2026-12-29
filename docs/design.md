@@ -49,7 +49,7 @@ The app starts itself a second time as a helper with `--reader`, inside a macOS 
 - The answer comes back page by page. The app believes nothing in it: sizes are limited, and it is only ever treated as text.
 - 60 seconds without a sign of life, 10 minutes in all, or more than 2 GB of memory end it. A file that ends the reader twice is listed and not tried again until it changes.
 
-Text recognition needs models that macOS prepares once for each app, in `~/Library/Caches`. That takes a minute or two. Only for this, the helper is started with leave to write to that one folder, and it is given an invented picture, never a file of the user. Without `sandbox-exec` nothing is read; there is no second way.
+Text recognition needs models that macOS prepares once for each app, in `~/Library/Caches`. That takes a minute or two; the other files are read meanwhile. Only for this, the helper is started with leave to write to that one folder, and it is given an invented picture, never a file of the user. Without `sandbox-exec` nothing is read; there is no second way.
 
 ZIP files are read by the app's own reader, which counts what really comes out and checks the checksum. XML with a document type or entities is refused.
 
@@ -72,7 +72,11 @@ A file is replaced in one transaction: it is in the index as it was, or as it is
 
 **Changes.** macOS tells the app which folders changed (FSEvents). These are listed again after a pause, and everything is compared at each start. A file with the same file number, size and time under another name was moved; its text is not read again. A file is only forgotten when its folder could be listed and it was not there. A folder that is away (unplugged disk) keeps its index.
 
-**Calm.** One file at a time, with the lowest priority of macOS. It waits on battery and in Low Power Mode unless the user allows it, and when the Mac gets hot. A paused folder stays searchable but is neither listed nor read.
+**Calm.** One file at a time, with the lowest priority of macOS. It waits on battery and in Low Power Mode unless the user allows it, and when the Mac gets hot. A paused folder stays searchable but is neither listed nor read. Pictures come last, because they take longest.
+
+**Text that was deleted leaves the disk.** SQLite overwrites what it deletes, the full-text index too. Once at rest the database is written anew and the log beside it emptied. That this is still to be done is noted in the index itself, so that a crash cannot make the app forget it.
+
+**iCloud.** A file that was read and is now only in iCloud keeps its text, since it is still the user's file. It goes when the file is deleted or its folder taken out.
 
 Local snapshots that macOS makes of the whole disk can hold deleted data for about a day. The app cannot change that, and says so in the README.
 
@@ -90,12 +94,30 @@ Local snapshots that macOS makes of the whole disk can hold deleted data for abo
 | word vectors (`NLEmbedding.wordEmbedding`), weighted by how rare a word is | **54 % / 79 %** |
 
 - **English** uses word vectors, 300 numbers for each passage. In the question, rare words weigh more.
-- **Other languages** have no word vectors in macOS. They use the context model, 512 numbers, centred: the average of invented sentences is taken off passages, that of invented questions off questions. Without this all texts look alike to it.
+- **Other languages** have no word vectors in macOS. They use the context model, 512 numbers, centred: the average of invented sentences is taken off passages, that of invented questions off questions. Without this all texts look alike to it. The averages are kept in the index.
+- When macOS brings another model, all vectors are worked out anew.
 - Languages without either model are searched by words only, and the app says so.
 
-**Together.** Both lists are joined by file.
+**Together.** Both lists are joined by file. Words count by how rare they are and how much of the question a passage holds; a passage with all of them comes first. Meaning counts 0.7 of that, and at most 15 files are shown for their meaning alone. An English passage has to be near enough (0.53) to be shown at all.
 
-(Numbers follow once the search is built.)
+**How good it is.** The documents and questions are invented, and are in `Tests/RecallCoreTests/Bench`. The weights were chosen with one set of questions; the numbers here come from another set that was not looked at for it. None of these questions shares an important word with the document that answers it. Right document first / in the first five:
+
+| Language | Questions | Words only | Meaning only | Both, as in the app |
+|---|---|---|---|---|
+| English | 48 | 16 % / 33 % | 58 % / 89 % | **54 % / 87 %** |
+| German | 20 | 15 % / 20 % | 50 % / 95 % | **55 % / 95 %** |
+| French | 12 | 33 % / 33 % | 58 % / 91 % | **58 % / 75 %** |
+| Spanish | 12 | 25 % / 33 % | 66 % / 91 % | **66 % / 83 %** |
+| Japanese | 10 | 20 % / 20 % | 50 % / 90 % | **50 % / 90 %** |
+
+- Questions that use words of the document: right document first in all cases, in every language. By meaning alone that is only 41 to 91 %, so words are needed too.
+- English among 3,000 other invented documents: words only 18 % / 27 %, both 35 % / 56 %. With words of the document still 100 %.
+- The sets are small. For French, Spanish and Japanese one question is 8 to 10 points.
+- A question without an answer still gets the nearest files. The window calls them "Similar meaning" and says that they may not fit.
+- The app calls English "good" and the languages of the context model "fair" in its settings.
+- Meaning does not cross languages.
+
+`swift test --filter findsWhatWasMeant` measures this again, and fails when it gets clearly worse.
 
 ## Parts
 
