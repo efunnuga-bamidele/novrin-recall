@@ -62,8 +62,9 @@ How this was measured, and all rules, are in [docs/design.md](docs/design.md).
 - With a new version, macOS needs a minute or two to get its text recognition ready. Pictures come after that.
 - Text recognition reads clear print well, handwriting often not.
 - It works only while it is open. It does not start by itself when you log in.
-- Files that are only in iCloud are not fetched. They are read once they are on this Mac.
+- Files that are only in iCloud are not fetched. They are read once they are on this Mac. The folders iCloud Drive, Dropbox and similar that macOS keeps in the Library cannot be picked; Desktop and Documents can, also when iCloud keeps a copy of them.
 - Not read: OpenDocument, old Excel and PowerPoint files, Pages, Numbers and Keynote, mail, and files with a password.
+- A file that changes all the time, such as a log, is read again only every ten minutes or so.
 - For each file there are limits, for example 200 MB and 3,000 pages. What is beyond is left out, and the file is listed.
 - It has been tried on one Mac with Apple silicon, with invented documents only. It has not been tried on Intel, on other Macs, or with a server or iCloud folder, and the download is for Apple silicon only.
 

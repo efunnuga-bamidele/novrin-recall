@@ -110,7 +110,8 @@ import Testing
         func script(_ name: String, _ body: String) -> URL { let u = s.write(name, "#!/bin/sh\n\(body)\n"); chmod(u.path, 0o755); return u }
         let slow = ReaderHost(program: URL(fileURLWithPath: "/bin/cat"), patience: p)
         #expect(throws: (any Error).self) { try slow.read(Data("x".utf8), name: "a.txt") }
-        let gone = ReaderHost(program: URL(fileURLWithPath: "/usr/bin/true"), patience: p)
+        // It ends by itself, also on a busy Mac that takes seconds to start it
+        let gone = ReaderHost(program: URL(fileURLWithPath: "/usr/bin/true"))
         #expect(throws: ReaderHost.Fall.crashed) { try gone.read(Data(count: 1 << 20), name: "a.txt") }
         let mute = ReaderHost(program: URL(fileURLWithPath: "/usr/bin/yes"), patience: p)
         #expect(throws: (any Error).self) { try mute.read(Data("x".utf8), name: "a.txt") }
@@ -174,6 +175,7 @@ import Testing
         let domain = "org.novrin.recall.test-\(UUID().uuidString)"
         _ = try run("/usr/bin/defaults", ["write", domain, "a", "b"])
         #expect(UserDefaults(suiteName: domain)?.string(forKey: "a") == nil)
+        #expect(try run("/usr/bin/defaults", ["read", "-g"]).1.isEmpty)
         #expect(try run("/usr/bin/security", ["list-keychains"]).1.isEmpty)
         #expect(try run("/bin/cat", ["/etc/hosts"]).1.isEmpty)
     }

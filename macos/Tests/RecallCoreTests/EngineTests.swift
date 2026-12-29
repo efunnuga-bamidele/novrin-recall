@@ -59,6 +59,64 @@ func holds(_ place: URL, _ marker: String) -> [String] {
         // What a file once said is gone from the disk too
         for w in ["zebrafinch", "pangolinhouse"] { #expect(holds(b.box.place, w) == [], "\(w)") }
     }
+    /// For Swift a slash and an accent after it are one letter.
+    @Test func namesThatBeginWithAnAccentAreFollowed() throws {
+        let b = Bed()
+        b.box.write("dir/\u{301}abc.txt", "The zebrafinch sings.")
+        b.box.write("dir/\u{301}sub/one.txt", "The okapicode is here.")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.rest()
+        #expect(b.names("zebrafinch").count == 1 && b.names("okapicode") == ["one.txt"])
+        b.box.write("dir/other.txt", "The walruskeeper is here.")
+        b.box.write("dir/\u{301}sub/two.txt", "The narwhalcode is here.")
+        b.until("noticed", 20) { b.names("walruskeeper") == ["other.txt"] && b.names("narwhalcode") == ["two.txt"] }
+        #expect(unlink(b.box.docs.path + "/dir/\u{301}abc.txt") == 0)
+        b.until("gone", 20) { b.names("zebrafinch").isEmpty }
+        b.until("rest", 20) { b.engine.isAtRest }
+        #expect(holds(b.box.place, "zebrafinch") == [] && b.notes.turn.withLock { b.notes.last.trouble == nil })
+        #expect(Paths.parts("a/\u{301}b/c").count == 3 && Paths.isHidden(".\u{301}env"))
+    }
+    @Test func aPauseWhileListingCostsNoPower() throws {
+        let b = Bed()
+        for n in 0..<3_000 { b.box.write("d\(n / 100)/\(n).xyz", "x") }
+        b.box.write("a.txt", "The zebrafinch sings.")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.until("listing", 10) { b.notes.turn.withLock { b.notes.last.doing == .listing } }
+        var s = b.engine.setting
+        s.isPaused = true
+        try b.engine.set(s)
+        usleep(1_500_000)
+        func used() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }
+        let before = used()
+        usleep(3_000_000)
+        #expect(used() - before < 0.6)
+        s.isPaused = false
+        try b.engine.set(s)
+        b.until("read") { b.names("zebrafinch") == ["a.txt"] }
+    }
+    @Test func aFileThatChangesAllTheTimeHasToWait() throws {
+        let b = Bed()
+        b.box.write("busy.log", "round 0")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        for n in 1...8 { b.box.write("busy.log", "round \(n) " + String(repeating: "x", count: n)); usleep(100_000); b.rest(20) }
+        // Still there with what was read before, and others are read at once
+        #expect(b.notes.turn.withLock { b.notes.all.filter { $0 == .reading("busy.log") }.count } <= 4)
+        #expect(try b.engine.store.counts().values.first?.waiting == 1)
+        b.box.write("new.txt", "The walruskeeper is here.")
+        b.until("others", 15) { b.names("walruskeeper") == ["new.txt"] }
+    }
+    @Test func foldersInsideAProfileCannotBePicked() throws {
+        let b = Bed()
+        b.box.write("Backup/Firefox/x.default/cookies.sqlite", "x")
+        b.box.write("Backup/Firefox/x.default/storage/a.txt", "x")
+        try b.start()
+        for p in ["Backup/Firefox/x.default", "Backup/Firefox/x.default/storage"] { #expect(throws: (any Error).self) { try b.engine.add(b.box.docs.appendingPathComponent(p)) } }
+        #expect(throws: Never.self) { try b.engine.add(b.box.docs.appendingPathComponent("Backup")) }
+        for p in ["/Users/x/Library/Mobile Documents/com~apple~CloudDocs", "/Users/x/Library/CloudStorage/Y"] { #expect(Rules.refusal(p, home: "/Users/x")?.contains("cloud") == true) }
+    }
     @Test func whatHappensDuringThePauseIsNoticedAfterIt() throws {
         let b = Bed()
         b.box.write("a.txt", "The zebrafinch sings.")
@@ -326,7 +384,7 @@ struct WalkerTests {
     }
     @Test func knowsNamesThatLookSecret() {
         for n in [".env", "prod.env", ".env.local", "id_rsa.txt", "Passwords.xlsx", "myPasswords.txt", "Passwörter 2026.docx", "wallet.txt", "recovery-codes.pdf", "seed phrase.txt", "server.pem", "vault.kdbx", "API Key.txt", "client_secret.txt", "contraseñas.txt", "mots de passe.txt", "パスワード.txt", "PINs.txt", "PIN.txt", "bitwarden_export_2026.csv", "lastpass_export.csv"] { #expect(Rules.looksSecret(n), "\(n)") }
-        for n in ["Secretary.docx", "Pinselstriche.pdf", "Keynote notes.pdf", "monkey.txt", "Environment.pdf", "tokenizer notes.md", "invoice.pdf", "Urlaub.txt", "Geheimnisse des Gartens.pdf", "Pin board ideas.txt"] { #expect(!Rules.looksSecret(n), "\(n)") }
+        for n in ["Secretary.docx", "Pinselstriche.pdf", "Keynote notes.pdf", "monkey.txt", "Environment.pdf", "tokenizer notes.md", "invoice.pdf", "Urlaub.txt", "Geheimnisse des Gartens.pdf", "Pin board ideas.txt", "Ten passengers.pdf", "Open passage.txt", "Children passports.pdf", "Last passenger.txt", "Green pass.pdf"] { #expect(!Rules.looksSecret(n), "\(n)") }
     }
     @Test func refusesFoldersOfTheSystem() {
         for p in ["/", "/Users", "/Volumes", "/Library/Fonts", "/System/x", "/Applications", "/Users/x/Library/Mail", "/Users/x/.ssh", "/Users/x/a/.git/b", "/Users/x/Passwords", "/Users/x/A.app"] { #expect(Rules.refusal(p, home: "/Users/x") != nil, "\(p)") }

@@ -25,12 +25,25 @@ public enum Limits {
     static let depth = 60, entries = 1_000_000
 }
 
+/// Paths by their bytes. For Swift a slash and an accent after it are one letter, and then `a/´b` neither lies in `a` nor falls into two parts.
+enum Paths {
+    static func isBeneath(_ p: String, _ top: String) -> Bool {
+        if top.isEmpty || top == "/" { return true }
+        return p.utf8.starts(with: top.utf8) && (p.utf8.count == top.utf8.count || p.utf8.dropFirst(top.utf8.count).first == 47)
+    }
+    static func rest(_ p: String, beneath top: String) -> String { String(decoding: p.utf8.dropFirst(top.utf8.count + 1), as: UTF8.self) }
+    static func parts(_ p: String) -> [String] { p.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) } }
+    static func isHidden(_ name: String) -> Bool { name.utf8.first == 46 }
+}
+
 /// What is never read, wherever it lies.
 public enum Rules {
     /// Any part of the name after a dot.
     private static let secretEndings: Set<String> = Set("env pem key p12 pfx p8 pk8 der crt cer csr kdb kdbx keychain jks keystore ppk asc gpg pgp ovpn agilekeychain opvault 1pif 1pux psafe3 wallet aes tfvars netrc htpasswd mobileprovision".split(separator: " ").map(String.init))
     /// Anywhere in the name, written together or apart.
-    private static let secretPieces = ["password", "passwort", "passwoert", "passworter", "kennwort", "kennworter", "passwd", "passphrase", "passcode", "credential", "zugangsdaten", "logindaten", "logindata", "contrasena", "motdepasse", "paroladordine", "motsdepasse", "wachtwoord", "losenord", "adgangskode", "salasana", "passord", "privatekey", "seedphrase", "recoveryphrase", "recoverycode", "recoverykey", "backupcode", "mnemonic", "wallet", "masterkey", "apikey", "accesskey", "accesstoken", "secretkey", "clientsecret", "idrsa", "ided25519", "idecdsa", "iddsa", "keystore", "wiederherstellungsschlussel", "wiederherstellungscode", "bitwarden", "lastpass", "keepass", "dashlane", "nordpass", "protonpass", "enpass", "pincode", "パスワード", "暗証番号", "密码", "密碼", "비밀번호", "пароль", "пароли"]
+    private static let secretPieces = ["password", "passwort", "passwoert", "passworter", "kennwort", "kennworter", "passwd", "passphrase", "passcode", "credential", "zugangsdaten", "logindaten", "logindata", "contrasena", "motdepasse", "paroladordine", "motsdepasse", "wachtwoord", "losenord", "adgangskode", "salasana", "passord", "privatekey", "seedphrase", "recoveryphrase", "recoverycode", "recoverykey", "backupcode", "mnemonic", "wallet", "masterkey", "apikey", "accesskey", "accesstoken", "secretkey", "clientsecret", "idrsa", "ided25519", "idecdsa", "iddsa", "keystore", "wiederherstellungsschlussel", "wiederherstellungscode", "パスワード", "暗証番号", "密码", "密碼", "비밀번호", "пароль", "пароли"]
+    /// At the beginning of a word: `ten passengers` is no password safe.
+    private static let secretBeginnings = ["bitwarden", "lastpass", "keepass", "dashlane", "nordpass", "protonpass", "enpass", "pincode"]
     /// Only as a word of its own: a secretary is no secret.
     private static let secretWords: Set<String> = ["secret", "secrets", "pwd", "pwds", "pw", "pins", "otp", "totp", "2fa", "mfa", "token", "tokens", "senha", "senhas", "claves", "haslo", "hasla", "sifre", "sifreler", "geheim", "tans", "tanliste", "puk"]
 
@@ -43,6 +56,7 @@ public enum Rules {
         let words = folded.split { !$0.isLetter && !$0.isNumber }.map(String.init), joined = words.joined()
         // `PIN.txt`, but not `Pin board.txt`
         if ["pin", "pins"].contains(Words.fold((spaced as NSString).deletingPathExtension).trimmingCharacters(in: .whitespaces)) { return true }
+        if Words.fold(name).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { w in secretBeginnings.contains { w.hasPrefix($0) } }) { return true }
         return words.contains(where: secretWords.contains) || secretPieces.contains(where: joined.contains)
     }
     /// A text with a private key in it is not kept, whatever its name.
@@ -57,6 +71,20 @@ public enum Rules {
 
     static func isPackage(_ name: String) -> Bool { packages.contains((name as NSString).pathExtension.lowercased()) }
     static func isMachineFolder(_ name: String) -> Bool { machineFolders.contains(name.lowercased()) }
+    /// Whether a folder, or one above it, is a browser's or a mail program's. Only looks whether certain names are there; the folders above are not listed.
+    static func isInsideProgramFolder(_ real: String, home: String) -> Bool {
+        let parts = Paths.parts(real)
+        // The home folder and a disk as a whole are places, not somebody's data
+        let first = Paths.isBeneath(real, home) ? Paths.parts(home).count : parts.first == "Volumes" ? 2 : 1
+        guard parts.count > first else { return false }
+        return (first + 1...parts.count).contains { n in
+            let p = "/" + parts.prefix(n).joined(separator: "/")
+            var s = stat()
+            if lstat(p, &s) == 0, s.st_flags & UInt32(UF_HIDDEN) != 0 { return true }
+            if markers.contains(where: { lstat(p + "/" + $0, &s) == 0 }) { return true }
+            return (try? URL(fileURLWithPath: p, isDirectory: true).resourceValues(forKeys: [.isPackageKey]).isPackage) == true
+        }
+    }
     static func isProgramFolder(_ name: String, holding names: [String]) -> Bool {
         let l = Set(names.map { $0.lowercased() })
         if !l.isDisjoint(with: markers) { return true }
@@ -68,11 +96,12 @@ public enum Rules {
     static func refusal(_ real: String, home: String) -> String? {
         let l = real.lowercased(), h = home.lowercased()
         if ["/", "/users", "/volumes", "/private", "/private/var", "/private/var/folders"].contains(l) { return "This folder holds everything on the Mac. Please pick a smaller one, such as Documents." }
-        for p in ["/system", "/library", "/usr", "/bin", "/sbin", "/etc", "/private/etc", "/dev", "/applications", "/cores", h + "/library"] where l == p || l.hasPrefix(p + "/") { return "This folder belongs to macOS or to programs. Novrin Recall does not read it." }
-        let parts = real.split(separator: "/").map(String.init)
-        if parts.contains(where: { $0.hasPrefix(".") }) { return "This folder is hidden, or inside a hidden one. Novrin Recall does not read those." }
+        for p in ["/library/mobile documents", "/library/cloudstorage"] where Paths.isBeneath(l, h + p) { return "This folder belongs to iCloud Drive or another cloud service. This version of Novrin Recall does not read those." }
+        for p in ["/system", "/library", "/usr", "/bin", "/sbin", "/etc", "/private/etc", "/dev", "/applications", "/cores", h + "/library"] where Paths.isBeneath(l, p) { return "This folder belongs to macOS or to programs. Novrin Recall does not read it." }
+        let parts = Paths.parts(real)
+        if parts.contains(where: Paths.isHidden) { return "This folder is hidden, or inside a hidden one. Novrin Recall does not read those." }
         // The folders above a home folder are not the user's choice
-        let own = l.hasPrefix(h + "/") ? Array(parts.dropFirst(home.split(separator: "/").count)) : parts
+        let own = Paths.isBeneath(l, h) ? Array(parts.dropFirst(Paths.parts(home).count)) : parts
         if own.contains(where: looksSecret) { return "The name of this folder looks as if it holds passwords or keys. Novrin Recall does not read those." }
         if own.contains(where: { isPackage($0) || isMachineFolder($0) }) { return "This is not a usual folder but part of a program or a library. Novrin Recall does not read those." }
         return nil

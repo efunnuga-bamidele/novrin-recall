@@ -112,7 +112,7 @@ final class Store: @unchecked Sendable {
     /// Makes the list of files agree with what stands in the folder now. `starts` are the places that were listed.
     func apply(_ l: Walker.Listing, folder: String, starts: [String]) throws {
         struct Known { let id: Int64, x: Found, state: State }
-        func isBeneath(_ p: String, _ top: String) -> Bool { top.isEmpty || p == top || p.hasPrefix(top + "/") }
+        let isBeneath = Paths.isBeneath
         var gone: [Int64] = []
         try write { d in
             try d.whole {

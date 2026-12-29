@@ -45,6 +45,10 @@ public final class Engine: @unchecked Sendable {
     private var folders: [Folder] = [], settings = Settings(), dirty: [String: Set<String>] = [:], listing: [String: Date] = [:], listed: [(String, Set<String>, Result<Walker.Listing, Walker.Failure>)] = []
     private var troubles: [String: String] = [:], silent: Set<String> = [], known: Set<String> = [], lastListing: [String: Date] = [:]
     private var isStopped = false, wantsRemake = false, wantsPurge = true, isOpen = false, doing = Status.Doing.starting, trouble: String?, news: String?, lastReport = Date.distantPast, wantsRetry = true
+    /// What could not be wiped yet, and when it is tried again.
+    private var left: String?, wipeAfter = Date.distantPast
+    /// When files were read lately. One that changes all the time, such as a log, then has to wait.
+    private var reads: [Int64: [Date]] = [:], readsPruned = Date.distantPast
     private enum Recognition { case unknown, preparing, ready, failed }
     private var recognition = Recognition.unknown
     private var report: (@Sendable (Status) -> Void)?
@@ -143,15 +147,16 @@ public final class Engine: @unchecked Sendable {
         defer { free(p) }
         let real = String(cString: p), home = realpath(NSHomeDirectory(), nil).map { h in defer { free(h) }; return String(cString: h) } ?? NSHomeDirectory()
         if let r = Rules.refusal(real, home: home) { throw Trouble(r) }
+        if Rules.isInsideProgramFolder(real, home: home) { throw Trouble("This folder is hidden, or belongs to a browser, a mail program or another program. Novrin Recall does not read those.") }
         var s = stat()
         guard lstat(real, &s) == 0, s.st_mode & S_IFMT == S_IFDIR, let identity = Walker.identity(real) else { throw Trouble("This is not a folder.") }
         if s.st_flags & UInt32(UF_HIDDEN) != 0 { throw Trouble("This folder is hidden. Novrin Recall does not read those.") }
         let mine = Self.real(place.path)
-        if (real + "/").hasPrefix(mine + "/") { throw Trouble("This is the folder of Novrin Recall itself.") }
+        if Paths.isBeneath(real, mine) { throw Trouble("This is the folder of Novrin Recall itself.") }
         return try turn.withLock {
             var all = folders
             for (n, f) in all.enumerated() {
-                let a = f.path.lowercased() + "/", b = real.lowercased() + "/"
+                let a = f.path.lowercased(), b = real.lowercased()
                 if a == b {
                     // Picked again, after it was replaced
                     guard f.identity != identity else { throw Trouble("“\(f.name)” is in the list already.") }
@@ -161,8 +166,8 @@ public final class Engine: @unchecked Sendable {
                     turn.broadcast()
                     return all[n]
                 }
-                if b.hasPrefix(a) { throw Trouble("This folder lies inside “\(f.name)”, which is in the list already.") }
-                if a.hasPrefix(b) { throw Trouble("“\(f.name)” lies inside this folder and is in the list. Take it out first, then add this one.") }
+                if Paths.isBeneath(b, a) { throw Trouble("This folder lies inside “\(f.name)”, which is in the list already.") }
+                if Paths.isBeneath(a, b) { throw Trouble("“\(f.name)” lies inside this folder and is in the list. Take it out first, then add this one.") }
             }
             let f = Folder(id: UUID().uuidString, path: real, identity: identity)
             all.append(f)
@@ -260,7 +265,8 @@ public final class Engine: @unchecked Sendable {
                 } catch { if !turn.withLock({ isStopped }) { fail(error) } }
             }
             turn.lock()
-            if !isBusy, !isStopped, listed.isEmpty, !wantsPurge, !wantsRemake { turn.wait(until: Date(timeIntervalSinceNow: dirty.isEmpty ? 20 : min(1, gap))) }
+            let isDue = !settings.isPaused && folders.contains { !$0.isPaused && dirty[$0.id] != nil }
+            if !isBusy, !isStopped, listed.isEmpty, !wantsPurge, !wantsRemake { turn.wait(until: Date(timeIntervalSinceNow: isDue ? min(1, gap) : 20)) }
             turn.unlock()
         }
     }
@@ -296,7 +302,7 @@ public final class Engine: @unchecked Sendable {
         guard let report, always || doing == .resting || Date.now.timeIntervalSince(lastReport) > 0.4 else { turn.unlock(); return }
         lastReport = .now
         var s = Status()
-        (s.doing, s.trouble, s.news) = (doing, trouble, news)
+        (s.doing, s.trouble, s.news) = (doing, trouble ?? left, news)
         let all = folders, t = troubles, k = known, l = listing
         turn.unlock()
         let counts = (try? store.counts()) ?? [:], langs = (try? store.languages()) ?? [:]
@@ -319,14 +325,28 @@ public final class Engine: @unchecked Sendable {
         if let left = turn.withLock({ () -> [String]? in defer { wantsPurge = false }; return wantsPurge ? folders.map(\.id) : nil }) {
             do {
                 if let f = try store.strangers(left).first { set(.deleting); _ = try store.purge(f); turn.withLock { wantsPurge = true }; tell(); return true }
-                if store.hasPurged { set(.deleting); try store.tidy(whole: true) }
             } catch { turn.withLock { wantsPurge = true }; throw error }
+            wipeAfter = .distantPast
+            if !store.hasPurged { tell(always: true) }
+            return true
+        }
+        if store.hasPurged, Date.now >= wipeAfter {
+            set(.deleting)
+            do { try store.tidy(whole: true); turn.withLock { left = nil } } catch let f as Database.Fault where f.isDamage { throw f } catch {
+                // On a full disk for example. Everything else goes on meanwhile
+                wipeAfter = .now + 600
+                turn.withLock { left = "What was taken out cannot be found any more, but its text could not be wiped from the disk yet: \(error.localizedDescription). It is tried again every ten minutes. About \(size >> 20 + 1) MB of free space are needed." }
+            }
             tell(always: true)
             return true
         }
         let (all, set) = turn.withLock { (folders, settings) }
         watch(all.filter { !$0.isPaused && !set.isPaused })
-        if set.isPaused { return try halt("Paused") }
+        if set.isPaused {
+            // Going on lists everything again
+            turn.withLock { listed = [] }
+            return try halt("Paused")
+        }
 
         // Listing costs little and finds out what was deleted, so it goes on on battery too
         if try takeLists() { return true }
@@ -338,7 +358,7 @@ public final class Engine: @unchecked Sendable {
             for f in all where !f.isPaused && listing[f.id] == nil {
                 guard let d = dirty[f.id], now.timeIntervalSince(lastListing[f.id] ?? .distantPast) > gap else { continue }
                 dirty[f.id] = nil; listing[f.id] = now; lastListing[f.id] = now
-                out.append((f, d.contains("") || d.count > 50 ? [""] : d.filter { x in !d.contains { $0 != x && x.hasPrefix($0 + "/") } }))
+                out.append((f, d.contains("") || d.count > 50 ? [""] : d.filter { x in !d.contains { $0 != x && Paths.isBeneath(x, $0) } }))
             }
             return out
         }
@@ -353,9 +373,12 @@ public final class Engine: @unchecked Sendable {
         if store.needsRebuild { self.set(.learning); try store.rebuildWords(); return true }
         let silent = turn.withLock { silent.union(troubles.keys) }
         if turn.withLock({ recognition != .preparing }) { unseen = [] }
+        if now.timeIntervalSince(readsPruned) > 5 { readsPruned = now; reads = reads.compactMapValues { let new = $0.filter { now.timeIntervalSince($0) < 600 }; return new.isEmpty ? nil : new } }
         func readNext(pictures: Bool) throws -> Bool {
-            guard let n = try store.next(folders: all.filter { !$0.isPaused && !silent.contains($0.id) }.map(\.id), held: unseen.union(held.keys), pictures: pictures) else { return false }
+            let restless = Set(reads.filter { $0.value.count >= 4 }.keys)
+            guard let n = try store.next(folders: all.filter { !$0.isPaused && !silent.contains($0.id) }.map(\.id), held: unseen.union(held.keys).union(restless), pictures: pictures) else { return false }
             restSince = nil
+            reads[n.id, default: []].append(now)
             self.set(.reading(n.x.name))
             try read(n, all.first { $0.id == n.folder }!)
             tell()
@@ -436,7 +459,7 @@ public final class Engine: @unchecked Sendable {
     }
     private func changed(_ paths: [String]) {
         turn.withLock {
-            for p in paths { for f in folders where p == f.path || p.hasPrefix(f.path + "/") || f.path.hasPrefix(p) { dirty[f.id, default: []].insert(p.hasPrefix(f.path + "/") ? String(p.dropFirst(f.path.count + 1)) : "") } }
+            for p in paths { for f in folders where Paths.isBeneath(p, f.path) || p.hasPrefix(f.path) || f.path.hasPrefix(p) { dirty[f.id, default: []].insert(Paths.isBeneath(p, f.path) ? Paths.rest(p, beneath: f.path) : "") } }
             turn.broadcast()
         }
     }
@@ -477,7 +500,10 @@ public final class Engine: @unchecked Sendable {
             throw e
         } catch let e as ReaderHost.Fall {
             // Without this every file would be listed as unreadable
-            if e == .crashed, !(try host.isSound()) { try store.postpone(n.id); throw NoHelper() }
+            if e == .crashed {
+                guard let isSound = try? host.isSound() else { return try store.postpone(n.id) }
+                if !isSound { try store.postpone(n.id); throw NoHelper() }
+            }
             if e == .slow { try store.fail(n, Reason.slow) } else if n.tries >= 1 { try store.fail(n, Reason.reader) } else { try store.postpone(n.id, counts: true) }
         }
     }

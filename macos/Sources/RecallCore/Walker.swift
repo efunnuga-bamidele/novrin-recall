@@ -62,7 +62,7 @@ enum Walker {
         var out = Listing(), count = 0
         // Down to where it starts, with the same rules on the way
         var f = top, at = ""
-        for part in start.split(separator: "/").map(String.init) {
+        for part in Paths.parts(start) {
             // A change deep inside a mail folder does not make it readable
             if refused(folder: part) || isPackage(root + "/" + (at.isEmpty ? part : at + "/" + part)) { close(f); return out }
             guard let names = names(of: f) else { close(f); out.closed.append(at); return out }
@@ -84,7 +84,7 @@ enum Walker {
                 errno = 0
                 guard let e = readdir(d) else { if errno != 0 { out.closed.append(path) }; break }
                 let n = withUnsafePointer(to: &e.pointee.d_name) { $0.withMemoryRebound(to: CChar.self, capacity: Int(e.pointee.d_namlen) + 1) { String(validatingCString: $0) } }
-                if let n, !n.hasPrefix(".") { names.append(n) }
+                if let n, !Paths.isHidden(n) { names.append(n) }
                 count += 1
                 if count > Limits.entries || isCancelled() { out.isWhole = false; return }
             }
@@ -128,7 +128,7 @@ enum Walker {
     }
     /// Folders that the Finder shows as one file; which ones depends on the apps of this Mac.
     private static func isPackage(_ path: String) -> Bool { (try? URL(fileURLWithPath: path, isDirectory: true).resourceValues(forKeys: [.isPackageKey]).isPackage) == true }
-    private static func refused(folder n: String) -> Bool { n.hasPrefix(".") || Rules.looksSecret(n) || Rules.isPackage(n) || Rules.isMachineFolder(n) }
+    private static func refused(folder n: String) -> Bool { Paths.isHidden(n) || Rules.looksSecret(n) || Rules.isPackage(n) || Rules.isMachineFolder(n) }
 
     /// The contents of a file, when it is still the file that was listed. Goes down folder by folder, so no link on the way can lead outside.
     static func read(root: String, _ identity: Identity, _ x: Found) throws -> Data {
@@ -136,8 +136,8 @@ enum Walker {
         defer { close(f) }
         var base = stat()
         fstat(f, &base)
-        let parts = x.path.split(separator: "/").map(String.init)
-        guard let last = parts.last, !parts.contains(".."), !parts.dropLast().contains(where: refused(folder:)), !last.hasPrefix("."), !Rules.looksSecret(last), let kind = Kind(name: last) else { throw Trouble(Reason.secret) }
+        let parts = Paths.parts(x.path)
+        guard let last = parts.last, !parts.contains(".."), !parts.dropLast().contains(where: refused(folder:)), !Paths.isHidden(last), !Rules.looksSecret(last), let kind = Kind(name: last) else { throw Trouble(Reason.secret) }
         for (n, part) in parts.enumerated() {
             let isLast = n == parts.count - 1
             let next = openat(f, part, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | (isLast ? O_NONBLOCK : O_DIRECTORY))

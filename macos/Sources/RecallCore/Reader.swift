@@ -94,7 +94,7 @@ public final class ReaderHost: @unchecked Sendable {
         (allow file-read-data (literal \(q(program))) (literal \(q((program as NSString).deletingLastPathComponent))) \(own))
         \(mayPrepare ? "(allow file-write* \(own))" : "")
         (deny process-fork)(deny process-exec)(allow process-exec (literal \(q(program))))
-        (deny user-preference-write)(deny distributed-notification-post)(deny authorization-right-obtain)(deny job-creation)
+        (deny user-preference-write)(deny user-preference-read)(deny distributed-notification-post)(deny authorization-right-obtain)(deny job-creation)
         (deny appleevent-send)(deny signal (target others))
         (deny mach-lookup (global-name-regex #"^com\\.apple\\.pasteboard") (global-name-regex #"^com\\.apple\\.coreservices\\.(launchservicesd|appleevents|quarantine)") (global-name "com.apple.lsd.open") (global-name "com.apple.nsurlsessiond") (global-name "com.apple.dnssd.service") (global-name-regex #"^com\\.apple\\.(SecurityServer|securityd|secd|security\\.|tccd|accountsd|cloudd|bird|CoreLocation|identityservicesd)") (global-name-regex #"^com\\.apple\\.(metadata|spotlight)"))
         """
