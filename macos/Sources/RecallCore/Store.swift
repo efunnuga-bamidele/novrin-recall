@@ -54,6 +54,7 @@ final class Store: @unchecked Sendable {
         try d.whole {
             try d.run("create table if not exists files(id integer primary key, folder text not null, path text not null, name text not null, kind text not null, size integer, changed integer, device integer, number integer, state integer not null, reason text, pages integer default 0, tries integer default 0, unique(folder,path))")
             try d.run("create index if not exists files_state on files(state)")
+            try d.run("create index if not exists files_next on files((kind='picture'), changed desc) where state<=1")
             try d.run("create table if not exists passages(id integer primary key, file integer not null references files(id), seq integer not null, page integer, label text, text text not null, lang text, vec blob)")
             try d.run("create index if not exists passages_file on passages(file)")
             try d.run("create index if not exists passages_open on passages(lang) where vec is null")
@@ -152,7 +153,7 @@ final class Store: @unchecked Sendable {
         guard !folders.isEmpty else { return nil }
         return try write { d in
             var n: Next?
-            try d.query("select id,folder,path,size,changed,device,number,tries from files where state<=1 and folder in (\(folders.map { _ in "?" }.joined(separator: ","))) \(held.isEmpty ? "" : "and id not in (\(held.map(String.init).joined(separator: ",")))") order by kind='picture', changed desc limit 1", folders.map { .text($0) }) { r in
+            try d.query("select id,folder,path,size,changed,device,number,tries from files where state<=1 and folder in (\(folders.map { _ in "?" }.joined(separator: ","))) \(held.isEmpty ? "" : "and id not in (\(held.map(String.init).joined(separator: ",")))") order by (kind='picture'), changed desc limit 1", folders.map { .text($0) }) { r in
                 n = Next(id: r.int(0), folder: r.text(1), x: Found(path: r.text(2), size: r.int(3), changed: r.int(4), device: r.int(5), number: r.int(6)), tries: r.int(7))
             }
             if let n { try d.run("update files set state=1, tries=tries+1 where id=?", [.int(n.id)]) }
