@@ -258,7 +258,7 @@ public final class Engine: @unchecked Sendable {
         }
     }
     private func fail(_ e: any Error) {
-        turn.withLock { trouble = "The index cannot be used at the moment: \(e.localizedDescription)" }
+        turn.withLock { trouble = (e as? NoHelper)?.text ?? "The index cannot be used at the moment: \(e.localizedDescription)" }
         tell(always: true)
         turn.lock(); if !isStopped { turn.wait(until: Date(timeIntervalSinceNow: 15)) }; turn.unlock()
     }
@@ -464,7 +464,12 @@ public final class Engine: @unchecked Sendable {
             guard makeReady() else { return try store.fail(n, Reason.recognition) }
             unseen.insert(n.id)
             try store.postpone(n.id)
+        } catch let e as NoHelper {
+            try store.postpone(n.id)
+            throw e
         } catch let e as ReaderHost.Fall {
+            // Without this every file would be listed as unreadable
+            if e == .crashed, !(try host.isSound()) { try store.postpone(n.id); throw NoHelper() }
             if e == .slow { try store.fail(n, Reason.slow) } else if n.tries >= 1 { try store.fail(n, Reason.reader) } else { try store.postpone(n.id, counts: true) }
         }
     }

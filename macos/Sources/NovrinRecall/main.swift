@@ -26,7 +26,7 @@ if CommandLine.arguments.dropFirst().first == Reader.word { Reader.serve() }
         // A debug build without a folder of its own never opens the real index
         if let own = Demo.folder { folder = own } else if ProcessInfo.processInfo.environment["NOVRIN_DATA"]?.isEmpty != false { print("A debug build needs NOVRIN_DATA, NOVRIN_DEMO, NOVRIN_SNAPSHOT or NOVRIN_SELFTEST."); exit(2) }
         #endif
-        let engine = Engine(place: folder.url, program: Bundle.main.executableURL!)
+        let engine = Engine(place: folder.url, program: readerProgram())
         model = RecallModel(engine: engine)
         do {
             if try !engine.claim() {

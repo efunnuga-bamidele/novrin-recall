@@ -54,6 +54,12 @@ public enum Reader {
     }
 }
 
+/// The packaged app has the helper as a second program in `Contents/Helpers`. Started from `Contents/MacOS` it would count as an app, and the text recognition of macOS does not work for one that is locked in.
+public func readerProgram(of app: Bundle = .main) -> URL {
+    let own = app.bundleURL.appendingPathComponent("Contents/Helpers/NovrinRecallReader")
+    return FileManager.default.isExecutableFile(atPath: own.path) ? own : app.executableURL!
+}
+
 /// Starts the helper, hands it one file at a time, and ends it when it hangs.
 public final class ReaderHost: @unchecked Sendable {
     public struct Patience: Sendable {
@@ -94,13 +100,17 @@ public final class ReaderHost: @unchecked Sendable {
     }
     private static func caches(_ program: URL) -> [String] {
         let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
-        return Array(Set([Bundle.main.bundleIdentifier, program.lastPathComponent].compactMap { $0 })).map { "\(home)/Library/Caches/\($0)" }
+        // macOS names the folder after the program, since the helper does not lie where an app has its main program
+        return ["\(home)/Library/Caches/\(program.lastPathComponent)"]
     }
 
     private func start(mayPrepare: Bool) throws {
         end()
-        let real = program.resolvingSymlinksInPath()
-        guard FileManager.default.isExecutableFile(atPath: Self.sandbox) else { throw Trouble("This macOS has no way to lock the reader in, so nothing is read.") }
+        // As the lock compares it. Foundation would leave out the /private of an app that macOS starts from a temporary folder
+        guard let r = realpath(program.path, nil) else { throw NoHelper(text: "The app was moved or deleted. Quit it and open it again.") }
+        let real = URL(fileURLWithPath: String(cString: r))
+        free(r)
+        guard FileManager.default.isExecutableFile(atPath: Self.sandbox) else { throw NoHelper(text: "This macOS has no way to lock the reader in, so nothing is read.") }
         let p = Process(), i = Pipe(), o = Pipe()
         p.executableURL = URL(fileURLWithPath: Self.sandbox)
         p.arguments = ["-p", Self.rules(program: real.path, caches: Self.caches(real), mayPrepare: mayPrepare), real.path, Reader.word]
@@ -110,7 +120,7 @@ public final class ReaderHost: @unchecked Sendable {
         p.standardOutput = o
         p.standardError = FileHandle.nullDevice
         p.qualityOfService = quality
-        try p.run()
+        do { try p.run() } catch { throw NoHelper() }
         (input, output) = (dup(i.fileHandleForWriting.fileDescriptor), dup(o.fileHandleForReading.fileDescriptor))
         for f in [input, output] { _ = fcntl(f, F_SETFL, fcntl(f, F_GETFL) | O_NONBLOCK); _ = fcntl(f, F_SETFD, FD_CLOEXEC) }
         _ = fcntl(input, F_SETNOSIGPIPE, 1)
@@ -193,6 +203,10 @@ public final class ReaderHost: @unchecked Sendable {
         }
     }
 
+    /// Whether it reads at all: tried with an invented text, before a file gets the blame.
+    func isSound() throws -> Bool {
+        do { return try read(Data("ready".utf8), name: "a.txt").pages.first?.text == "ready" } catch let e as CancellationError { throw e } catch { return false }
+    }
     /// The pages of a file, and what was left out.
     func read(_ data: Data, name: String) throws -> (pages: [Page], note: String?) {
         var pages: [Page] = [], note: String?, room = Limits.letters * 4 + 1_000_000
@@ -220,6 +234,9 @@ public final class ReaderHost: @unchecked Sendable {
         try run(Wire.Order(job: .ready), Data(), mayPrepare: true, whole: 900, quiet: 900) { kind, _ in guard kind == Wire.end else { throw Fall.crashed }; return true }
     }
 }
+
+/// The helper does not work; no file is to blame.
+struct NoHelper: Error { var text = "The part of the app that reads files does not start. Quit the app and open it again. What was read before can still be found." }
 
 /// Yes or no, for any thread.
 final class Flag: @unchecked Sendable {

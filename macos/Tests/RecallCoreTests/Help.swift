@@ -23,7 +23,8 @@ final class Sandbox {
     @discardableResult func write(_ name: String, _ text: String) -> URL { write(name, Data(text.utf8)) }
 }
 /// The app itself, built with the tests; it is its own helper.
-let program: URL = Bundle(for: Sandbox.self).bundleURL.deletingLastPathComponent().appendingPathComponent("NovrinRecall")
+/// `RECALL_PROGRAM=<file>` tries the helper of a packaged app instead: it is signed in another way.
+let program: URL = ProcessInfo.processInfo.environment["RECALL_PROGRAM"].map { URL(fileURLWithPath: $0) } ?? Bundle(for: Sandbox.self).bundleURL.deletingLastPathComponent().appendingPathComponent("NovrinRecall")
 
 func extract(_ data: Data, _ name: String) throws -> (text: String, pages: [Page], note: String?) {
     var pages: [Page] = []

@@ -7,7 +7,7 @@ final class Bed {
     let box: Sandbox, engine: Engine
     final class Notes: @unchecked Sendable { let turn = NSLock(); var last = Status(), all: [Status.Doing] = []; func add(_ s: Status) { turn.withLock { last = s; all.append(s.doing) } } }
     let notes = Notes()
-    init(_ box: Sandbox = Sandbox(), place: URL? = nil, onBattery: Bool = false) {
+    init(_ box: Sandbox = Sandbox(), place: URL? = nil, onBattery: Bool = false, program: URL = program) {
         self.box = box
         engine = Engine(place: place ?? box.place, program: program, power: { (onBattery, false, false) })
         engine.gap = 0.05
@@ -58,6 +58,20 @@ func holds(_ place: URL, _ marker: String) -> [String] {
         b.rest()
         // What a file once said is gone from the disk too
         for w in ["zebrafinch", "pangolinhouse"] { #expect(holds(b.box.place, w) == [], "\(w)") }
+    }
+    @Test func aBrokenHelperBlamesNoFile() throws {
+        let b = Bed(program: URL(fileURLWithPath: "/usr/bin/false"))
+        b.box.write("one.txt", "The zebrafinch sings.")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.until("told") { b.notes.turn.withLock { b.notes.last.trouble?.contains("does not start") == true } }
+        #expect(try b.engine.unread().isEmpty)
+        #expect(try b.engine.store.counts().values.first.map { $0.waiting == 1 && $0.failed == 0 } == true)
+        b.engine.stop()
+        // With a sound one the same index goes on
+        let again = Bed(b.box)
+        try again.start()
+        again.until("read") { again.names("zebrafinch") == ["one.txt"] }
     }
     @Test func aNameThatLooksSecretIsForgotten() throws {
         let b = Bed()

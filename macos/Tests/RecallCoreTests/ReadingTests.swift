@@ -122,6 +122,16 @@ import Testing
         #expect(throws: ReaderHost.Fall.memory) { try ReaderHost(program: program, patience: p).read(Samples.pdf(["a"]), name: "a.pdf") }
         _ = script
     }
+    /// macOS starts a freshly downloaded app from a temporary folder, which has two names.
+    @Test func readsWhenTheAppLiesInATemporaryFolder() throws {
+        let place = URL(fileURLWithPath: "/tmp/novrin-recall-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: place) }
+        let mac = place.appendingPathComponent("Some App.app/Contents/MacOS")
+        try FileManager.default.createDirectory(at: mac, withIntermediateDirectories: true)
+        let copy = mac.appendingPathComponent("NovrinRecall")
+        try FileManager.default.copyItem(at: program, to: copy)
+        #expect(try ReaderHost(program: copy).read(Data("The heron".utf8), name: "a.txt").pages.first?.text == "The heron")
+    }
     /// Getting ready takes a minute or two the first time on a Mac.
     @Test func readsPicturesAndScans() throws {
         let h = ReaderHost(program: program, quality: .userInitiated)
