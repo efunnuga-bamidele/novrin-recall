@@ -27,7 +27,9 @@ public struct Status: Equatable, Sendable {
     public var count: FileCount { folders.reduce(into: FileCount()) { a, l in a.all += l.count.all; a.waiting += l.count.waiting; a.read += l.count.read; a.failed += l.count.failed; a.leftOut += l.count.leftOut } }
     public init() {}
 }
-public enum Preview: Equatable, Sendable { case picture(Data), text([String]) }
+/// A piece of the text of a file, with the letters to mark.
+public struct Piece: Equatable, Sendable { public var text: String, marks: [Range<Int>], isFound: Bool }
+public enum Preview: Equatable, Sendable { case picture(Data), text([Piece]) }
 
 /// Keeps the index in step with the picked folders, one file at a time, and answers questions.
 public final class Engine: @unchecked Sendable {
@@ -36,16 +38,19 @@ public final class Engine: @unchecked Sendable {
 
     public let place: URL
     let store: Store
-    private let meaning = Meaning(), finder: Finder, host: ReaderHost, viewer: ReaderHost, power: Power
-    private let turn = NSCondition()
+    // Each its own models: a search does not wait until a long text is worked out
+    private let centres: Meaning.Centres, meaning: Meaning, asking: Meaning, finder: Finder, host: ReaderHost, viewer: ReaderHost, readier: ReaderHost, power: Power
+    private let turn = NSCondition(), telling = NSLock()
     // Guarded by `turn`
     private var folders: [Folder] = [], settings = Settings(), dirty: [String: Set<String>] = [:], listing: [String: Date] = [:], listed: [(String, Set<String>, Result<Walker.Listing, Walker.Failure>)] = []
     private var troubles: [String: String] = [:], silent: Set<String> = [], known: Set<String> = [], lastListing: [String: Date] = [:]
     private var isStopped = false, wantsRemake = false, wantsPurge = true, isOpen = false, doing = Status.Doing.starting, trouble: String?, news: String?, lastReport = Date.distantPast, wantsRetry = true
+    private enum Recognition { case unknown, preparing, ready, failed }
+    private var recognition = Recognition.unknown
     private var report: (@Sendable (Status) -> Void)?
     private var watcher: Watcher?, watched: [String] = []
     // Only for the working thread
-    private var held: [Int64: String] = [:], isPrepared = false, restSince: Date?, own: UInt64?
+    private var held: [Int64: String] = [:], unseen: Set<Int64> = [], restSince: Date?, own: UInt64?
     private var lock: Int32 = -1
     private let ended = DispatchSemaphore(value: 0)
     /// Shorter in tests.
@@ -54,9 +59,12 @@ public final class Engine: @unchecked Sendable {
     public init(place: URL, program: URL, patience: ReaderHost.Patience = .init(), power: @escaping Power = Engine.powerNow) {
         self.place = place
         store = Store(folder: place.appendingPathComponent("Index.noindex", isDirectory: true))
-        finder = Finder(store, meaning)
+        centres = Meaning.Centres()
+        (meaning, asking) = (Meaning(centres), Meaning(centres))
+        finder = Finder(store, asking)
         host = ReaderHost(program: program, quality: .background, patience: patience)
         viewer = ReaderHost(program: program, quality: .userInitiated)
+        readier = ReaderHost(program: program, quality: .utility)
         self.power = power
     }
     public static let powerNow: Power = {
@@ -110,7 +118,7 @@ public final class Engine: @unchecked Sendable {
     /// Ends the work; what is in the index stays as it is.
     public func stop() {
         turn.withLock { isStopped = true; report = nil; watcher = nil; turn.broadcast() }
-        host.stop(); viewer.stop()
+        host.stop(); viewer.stop(); readier.stop()
         // The file in hand is put back first, so that it does not count as one that took the app down
         _ = ended.wait(timeout: .now() + 3)
         store.close()
@@ -170,6 +178,7 @@ public final class Engine: @unchecked Sendable {
             turn.broadcast()
         }
         if isPaused { host.stop() }
+        tell(always: true)
     }
     /// Takes a folder out. It is not searched any more from now on; its texts are deleted by the working thread, also after a restart.
     public func remove(_ id: String) throws {
@@ -181,6 +190,7 @@ public final class Engine: @unchecked Sendable {
             turn.broadcast()
         }
         host.stop()
+        tell(always: true)
     }
     /// Deletes the index and the list of folders.
     public func deleteEverything() throws {
@@ -205,17 +215,28 @@ public final class Engine: @unchecked Sendable {
     public func like(_ hit: Int64, _ filter: Filter = Filter()) throws -> Answer { try finder.like(hit, filter, folders: active) }
     public func unread(_ limit: Int = 2_000) throws -> [Unread] { let a = Set(active); return try store.unread(limit).filter { a.contains($0.folder) } }
     public func url(folder: String, path: String) -> URL? { turn.withLock { folders.first { $0.id == folder }.map { URL(fileURLWithPath: $0.path).appendingPathComponent(path) } } }
+    /// Where the file is now, when it is still there and no link was put in its place.
+    public func find(_ hit: Hit) throws -> URL {
+        guard let u = url(folder: hit.folder, path: hit.path), let p = realpath(u.path, nil) else { throw Trouble("The file is not there any more, or its disk is away.") }
+        defer { free(p) }
+        guard String(cString: p).precomposedStringWithCanonicalMapping == u.path.precomposedStringWithCanonicalMapping, Kind(name: u.lastPathComponent) != nil else { throw Trouble("The file was moved. It is found again soon.") }
+        return u
+    }
+    /// Bytes the index takes on the disk.
+    public var size: Int { ["", "-wal"].reduce(0) { var s = stat(); return $0 + (lstat(place.appendingPathComponent("Index.noindex/recall.sqlite" + $1).path, &s) == 0 ? Int(s.st_size) : 0) } }
     /// A picture of the page with the words marked, or the text around the passage. Also this is done by the locked helper.
     public func preview(_ hit: Hit, question: String, width: Int) throws -> Preview {
+        let terms = Words.terms(question)
+        func pieces(_ t: [String]) -> Preview { .text(t.map { Piece(text: $0, marks: Finder.numbers(Words.marks(terms, in: $0), $0), isFound: $0 == hit.passage) }) }
         if hit.kind == .pdf || hit.kind == .picture, let (folder, x) = try store.entry(hit.id), let f = turn.withLock({ folders.first { $0.id == folder } }) {
             do { return .picture(try viewer.show(Walker.read(root: f.path, f.identity, x), name: x.name, page: hit.page, question: question, width: width)) } catch is CancellationError { throw CancellationError() } catch {
                 // The text is still there when the file is away
                 let t = try finder.around(hit.id, page: hit.page, passage: hit.passage)
                 if t.isEmpty { throw error is Walker.Changed ? Trouble("The file was changed or moved. It is read again soon.") : (error as? Trouble) ?? Trouble("The file cannot be shown at the moment.") }
-                return .text(t)
+                return pieces(t)
             }
         }
-        return .text(try finder.around(hit.id, page: hit.page, passage: hit.passage))
+        return pieces(try finder.around(hit.id, page: hit.page, passage: hit.passage))
     }
 
     // MARK: Work
@@ -241,14 +262,27 @@ public final class Engine: @unchecked Sendable {
         tell(always: true)
         turn.lock(); if !isStopped { turn.wait(until: Date(timeIntervalSinceNow: 15)) }; turn.unlock()
     }
+    private func useModels() throws {
+        try store.checkModels(meaning.signature)
+        let store = store
+        centres.open(try store.note("centres").map { Data($0.utf8) }) { try? store.note("centres", String(decoding: $0, as: UTF8.self)) }
+    }
     private func remake(_ why: String?) throws {
         try store.remake()
+        try useModels()
         held = [:]
         turn.withLock { if let why { news = why }; known = []; for f in folders { dirty[f.id] = [""]; lastListing[f.id] = nil } }
     }
-    private func set(_ d: Status.Doing) { let isNew = turn.withLock { let n = doing != d; doing = d; return n }; if isNew { tell() } }
+    private func set(_ d: Status.Doing) {
+        // Whatever comes after a file can take long, so the window hears of it at once
+        let isNew = turn.withLock { let n = doing != d; doing = d; return n }
+        if isNew { if case .reading = d { tell() } else { tell(always: true) } }
+    }
     /// Tells the window how things stand, a few times a second at most.
     private func tell(always: Bool = false) {
+        // One after the other, so that an older one never comes last
+        telling.lock()
+        defer { telling.unlock() }
         turn.lock()
         guard let report, always || doing == .resting || Date.now.timeIntervalSince(lastReport) > 0.4 else { turn.unlock(); return }
         lastReport = .now
@@ -266,7 +300,7 @@ public final class Engine: @unchecked Sendable {
     private func step() throws -> Bool {
         if !turn.withLock({ isOpen }) {
             let isNew = try store.open()
-            try store.checkModels(meaning.signature)
+            try useModels()
             var s = stat()
             own = lstat(Self.real(place.path), &s) == 0 ? s.st_ino : nil
             turn.withLock { isOpen = true; if isNew { news = "The index was damaged or from another version. It is made anew from your files." } }
@@ -299,7 +333,7 @@ public final class Engine: @unchecked Sendable {
             return out
         }
         for (f, places) in starts { list(f, places) }
-        if turn.withLock({ let w = wantsRetry; wantsRetry = false; return w }) { try store.retry([Reason.recognition, Reason.forbidden]); isPrepared = false }
+        if turn.withLock({ let w = wantsRetry; wantsRetry = false; return w }) { try store.retry([Reason.recognition, Reason.forbidden]); turn.withLock { if recognition == .failed { recognition = .unknown } } }
 
         let p = power()
         if p.isHot { return try halt("Waiting until the Mac has cooled down") }
@@ -308,13 +342,17 @@ public final class Engine: @unchecked Sendable {
 
         if store.needsRebuild { self.set(.learning); try store.rebuildWords(); return true }
         let silent = turn.withLock { silent.union(troubles.keys) }
-        if let n = try store.next(folders: all.filter { !$0.isPaused && !silent.contains($0.id) }.map(\.id), held: Set(held.keys)) {
+        if turn.withLock({ recognition != .preparing }) { unseen = [] }
+        func readNext(pictures: Bool) throws -> Bool {
+            guard let n = try store.next(folders: all.filter { !$0.isPaused && !silent.contains($0.id) }.map(\.id), held: unseen.union(held.keys), pictures: pictures) else { return false }
             restSince = nil
             self.set(.reading(n.x.name))
             try read(n, all.first { $0.id == n.folder }!)
             tell()
             return true
         }
+        // Pictures take longest, so they come after everything else is done
+        if try readNext(pictures: false) { return true }
         let open = try store.withoutVector(meaning.usable, 32)
         if !open.isEmpty {
             restSince = nil
@@ -324,11 +362,13 @@ public final class Engine: @unchecked Sendable {
             tell()
             return true
         }
+        if try readNext(pictures: true) { return true }
+        if turn.withLock({ recognition == .preparing }) { try tidy(); self.set(.preparing); return false }
         if turn.withLock({ !listing.isEmpty || !listed.isEmpty }) { self.set(.listing); return false }
         try tidy()
         self.set(.resting)
         if restSince == nil { restSince = .now; host.stop() }
-        if let r = restSince, Date.now.timeIntervalSince(r) > 120 { meaning.rest(); restSince = .distantFuture }
+        if let r = restSince, Date.now.timeIntervalSince(r) > 120 { meaning.rest(); asking.rest(); restSince = .distantFuture }
         // Folders that were away may be back
         turn.withLock { for f in all where !f.isPaused && troubles[f.id] != nil && now.timeIntervalSince(lastListing[f.id] ?? .distantPast) > 60 { dirty[f.id] = [""] } }
         return false
@@ -421,14 +461,31 @@ public final class Engine: @unchecked Sendable {
             if r.pages.contains(where: { Rules.holdsKey($0.text) }) { return try store.fail(n, Reason.key, leftOut: true) }
             try store.keep(n, r.pages, note: r.note)
         } catch let t as Trouble { try store.fail(n, t.text) } catch is CancellationError { try store.postpone(n.id) } catch is NotReady {
-            guard !isPrepared else { return try store.fail(n, Reason.recognition) }
-            isPrepared = true
-            set(.preparing)
-            do { try host.prepare() } catch is CancellationError { isPrepared = false } catch { return try store.fail(n, Reason.recognition) }
+            guard makeReady() else { return try store.fail(n, Reason.recognition) }
+            unseen.insert(n.id)
             try store.postpone(n.id)
         } catch let e as ReaderHost.Fall {
             if e == .slow { try store.fail(n, Reason.slow) } else if n.tries >= 1 { try store.fail(n, Reason.reader) } else { try store.postpone(n.id, counts: true) }
         }
+    }
+    /// macOS gets its text recognition ready on the side; the other files go on meanwhile. False when that was tried and did not help.
+    private func makeReady() -> Bool {
+        let isNew = turn.withLock { () -> Bool? in
+            switch recognition { case .unknown: recognition = .preparing; return true; case .preparing: return false; case .ready, .failed: return nil }
+        }
+        guard let isNew else { return false }
+        if isNew {
+            let t = Thread { [weak self, readier] in
+                let isDone = (try? readier.prepare()) != nil
+                guard let self else { return }
+                // The helper that reads has to begin again to see it
+                host.stop()
+                turn.withLock { recognition = isDone ? .ready : .failed; turn.broadcast() }
+            }
+            t.qualityOfService = .utility
+            t.start()
+        }
+        return true
     }
     /// The contents of a file, or nil when nothing comes in time.
     private func fetch(_ f: Folder, _ x: Found) -> Result<Data, any Error>? {

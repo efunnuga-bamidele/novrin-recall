@@ -8,7 +8,18 @@ final class Meaning: @unchecked Sendable {
     private let turn = NSLock()
     private var words: [String: [Double]?] = [:]
     private lazy var english = NLEmbedding.wordEmbedding(for: .english)
-    private var context: [String: NLContextualEmbedding] = [:], centres: [String: (text: [Double], question: [Double])] = [:]
+    private var context: [String: NLContextualEmbedding] = [:]
+    /// Takes seconds to work out, so it is done once and shared: with the other user of the models, and through the index with the next start.
+    final class Centres: @unchecked Sendable {
+        struct One: Codable { var text: [Double], question: [Double] }
+        private let turn = NSLock()
+        private var all: [String: One] = [:], save: ((Data) -> Void)?
+        func open(_ d: Data?, save: @escaping (Data) -> Void) { turn.withLock { all = d.flatMap { try? JSONDecoder().decode([String: One].self, from: $0) } ?? [:]; self.save = save } }
+        subscript(_ l: String) -> One? { turn.withLock { all[l] } }
+        func set(_ l: String, _ o: One) { turn.withLock { all[l] = o; if let d = try? JSONEncoder().encode(all) { save?(d) } } }
+    }
+    private let centres: Centres
+    init(_ centres: Centres = Centres()) { self.centres = centres }
 
     /// Texts and questions made up for this, to find out what all texts and all questions have in common for the context model.
     static let plain: [String: [String]] = [
@@ -69,14 +80,16 @@ final class Meaning: @unchecked Sendable {
     private static let latin: Set<String> = ["de", "fr", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "tr", "vi", "id", "ro", "hu", "hr", "sk"]
     private static let dense: Set<String> = ["ja", "ko", "zh-Hans", "zh-Hant"]
     /// Languages with a model that is on this Mac. Nothing is loaded for this, and nothing is asked of macOS that would fetch one.
-    lazy var usable: [String] = {
-        var out = NLEmbedding.currentRevision(for: .english) > 0 && english != nil ? ["en"] : []
-        for l in Self.latin.union(Self.dense).sorted() where NLContextualEmbedding(language: NLLanguage(rawValue: l))?.hasAvailableAssets == true { out.append(l) }
+    var usable: [String] { Self.usable }
+    var signature: String { Self.signature }
+    static let usable: [String] = {
+        var out = NLEmbedding.wordEmbedding(for: .english) != nil ? ["en"] : []
+        for l in latin.union(dense).sorted() where NLContextualEmbedding(language: NLLanguage(rawValue: l))?.hasAvailableAssets == true { out.append(l) }
         return out
     }()
     /// Which models there are, to notice when macOS brings others.
-    lazy var signature: String = {
-        var ids = Set(["1", "en\(english?.revision ?? 0)"])
+    static let signature: String = {
+        var ids = Set(["1", "en\(NLEmbedding.currentRevision(for: .english))"])
         for l in usable where l != "en" { if let c = NLContextualEmbedding(language: NLLanguage(rawValue: l)) { ids.insert("\(c.modelIdentifier).\(c.revision)") } }
         return ids.sorted().joined(separator: " ")
     }()
@@ -103,7 +116,7 @@ final class Meaning: @unchecked Sendable {
         r.enumerateTokenVectors(in: s.startIndex..<s.endIndex) { v, _ in for i in v.indices { sum[i] += v[i] }; n += 1; return true }
         return n > 0 ? sum.map { $0 / n } : nil
     }
-    private func centre(_ lang: String) -> (text: [Double], question: [Double])? {
+    private func centre(_ lang: String) -> Centres.One? {
         if let c = centres[lang] { return c }
         // A language without sentences of its own takes those of the others in the same model
         let from = Self.family(lang).map { [$0] } ?? ["de", "es", "fr"]
@@ -113,8 +126,9 @@ final class Meaning: @unchecked Sendable {
             return v.reduce([Double](repeating: 0, count: f.count)) { a, b in zip(a, b).map(+) }.map { $0 / Double(v.count) }
         }
         guard let t = middle(Self.plain), let q = middle(Self.asked) else { return nil }
-        centres[lang] = (t, q)
-        return (t, q)
+        let one = Centres.One(text: t, question: q)
+        centres.set(lang, one)
+        return one
     }
     /// The numbers of a passage; zeros when nothing in it has a meaning.
     func passage(_ text: String, title: String, lang: String) -> [Int8]? {

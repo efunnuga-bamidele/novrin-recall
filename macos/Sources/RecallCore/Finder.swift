@@ -24,6 +24,9 @@ public struct Answer: Equatable, Sendable {
     public var hits: [Hit] = [], seconds = 0.0
     /// The question was in a language that can only be searched by words.
     public var isWordsOnly = false
+    /// What the file means is not worked out yet.
+    public var isEarly = false
+    public init() {}
 }
 
 /// Searches the index by words and by meaning, and joins both.
@@ -60,7 +63,7 @@ final class Finder: @unchecked Sendable {
         try store.loadMatrix()
         // How rare each word is
         var rarity: [Words.Term: Double] = [:]
-        struct Found { var words = 0.0, meaning = 0.0, wordsPassage: Int64?, meaningPassage: Int64?, isName = false }
+        struct Found { var words = 0.0, meaning = 0.0, wordsPassage: Int64?, meaningPassage: Int64?, body = 0.0, bodyPassage: Int64? }
         var found: [Int64: Found] = [:], allowed: Set<Int64>?
         try store.look { d in
             let all = Double(max(1, try d.number("select count(*) from passages")))
@@ -86,7 +89,8 @@ final class Finder: @unchecked Sendable {
                 // How much of the question stands in this passage, and how well it fits. A passage with every word of it comes first
                 // SQLite takes endings off in its own way; then at least one word is there
                 let part = here.isEmpty ? (rarity.values.min() ?? 0) / whole : here.reduce(0) { $0 + rarity[$1]! } / whole, s = pow(part, weights.power) * (0.7 + 0.3 * r.rank / max(top, 1e-9)) + (part > 0.999 ? weights.whole : 0)
-                if s > found[r.file]?.words ?? 0 { found[r.file, default: Found()].words = s; found[r.file]!.wordsPassage = r.id; found[r.file]!.isName = r.seq == 0 }
+                if s > found[r.file]?.words ?? 0 { found[r.file, default: Found()].words = s; found[r.file]!.wordsPassage = r.id }
+                if r.seq > 0, s > found[r.file]?.body ?? 0 { found[r.file]!.body = s; found[r.file]!.bodyPassage = r.id }
             }
             // The other words may stand elsewhere in the same file
             for (f, c) in covered where found[f] != nil { found[f]!.words += 0.25 * max(0, pow(c.reduce(0) { $0 + rarity[$1]! } / whole, weights.power) - found[f]!.words) }
@@ -113,8 +117,7 @@ final class Finder: @unchecked Sendable {
         let shown = ranked.filter { r in if r.f.words > 0 || way == .meaning { return true }; guesses += 1; return guesses <= weights.most }.prefix(limit)
         out.hits = try hits(shown.map { r in
             // The passage that has the words, unless only the name has them
-            let useWords = r.f.wordsPassage != nil && (!r.f.isName || r.f.meaningPassage == nil)
-            return (r.id, useWords ? r.f.wordsPassage! : r.f.meaningPassage!, r.f.words > 0, r.f.meaning > 0, r.f.isName, r.s)
+            (r.id, r.f.bodyPassage ?? r.f.meaningPassage ?? r.f.wordsPassage!, r.f.words > 0, r.f.meaning > 0, r.f.words > 0 && r.f.bodyPassage == nil, r.s)
         }, question, terms)
         out.seconds = ProcessInfo.processInfo.systemUptime - begin
         return out
@@ -132,7 +135,7 @@ final class Finder: @unchecked Sendable {
         }
         return out
     }
-    private static func numbers(_ r: [Range<String.Index>], _ s: String) -> [Range<Int>] {
+    static func numbers(_ r: [Range<String.Index>], _ s: String) -> [Range<Int>] {
         // Once along the text, not from its start for each
         var out: [Range<Int>] = [], at = s.startIndex, n = 0
         for x in r { n += s.distance(from: at, to: x.lowerBound); let k = s.distance(from: x.lowerBound, to: x.upperBound); out.append(n..<n + k); n += k; at = x.upperBound }
@@ -144,7 +147,7 @@ final class Finder: @unchecked Sendable {
         let begin = ProcessInfo.processInfo.systemUptime
         var out = Answer()
         try store.loadMatrix()
-        guard let (l, v) = store.matrix.middle(of: file) else { out.isWordsOnly = true; return out }
+        guard let (l, v) = store.matrix.middle(of: file) else { out.isEarly = try store.isOpen(file, meaning.usable); out.isWordsOnly = !out.isEarly; return out }
         var allowed = try store.look { try self.allowed($0, filter, folders, all: 0) }
         allowed?.remove(file)
         let near = store.matrix.nearest(l, v, allowed: allowed, limit: limit + 1, least: l == "en" ? 0.6 : 0.2).filter { $0.file != file }.prefix(limit)

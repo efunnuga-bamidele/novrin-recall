@@ -149,11 +149,11 @@ final class Store: @unchecked Sendable {
 
     struct Next { let id: Int64, folder: String, x: Found, tries: Int64 }
     /// The next file to read: new ones first, pictures last because they take longest. Marked as being read before anything is done with it.
-    func next(folders: [String], held: Set<Int64> = []) throws -> Next? {
+    func next(folders: [String], held: Set<Int64> = [], pictures: Bool = true) throws -> Next? {
         guard !folders.isEmpty else { return nil }
         return try write { d in
             var n: Next?
-            try d.query("select id,folder,path,size,changed,device,number,tries from files where state<=1 and folder in (\(folders.map { _ in "?" }.joined(separator: ","))) \(held.isEmpty ? "" : "and id not in (\(held.map(String.init).joined(separator: ",")))") order by (kind='picture'), changed desc limit 1", folders.map { .text($0) }) { r in
+            try d.query("select id,folder,path,size,changed,device,number,tries from files where state<=1 and folder in (\(folders.map { _ in "?" }.joined(separator: ","))) \(held.isEmpty ? "" : "and id not in (\(held.map(String.init).joined(separator: ",")))") \(pictures ? "" : "and kind<>'picture'") order by (kind='picture'), changed desc limit 1", folders.map { .text($0) }) { r in
                 n = Next(id: r.int(0), folder: r.text(1), x: Found(path: r.text(2), size: r.int(3), changed: r.int(4), device: r.int(5), number: r.int(6)), tries: r.int(7))
             }
             if let n { try d.run("update files set state=1, tries=tries+1 where id=?", [.int(n.id)]) }
@@ -226,11 +226,15 @@ final class Store: @unchecked Sendable {
             matrix.add(kept)
         }
     }
+    func note(_ key: String) throws -> String? { try write { try $0.string("select value from meta where key=?", [.text(key)]) } }
+    func note(_ key: String, _ value: String) throws { try write { try $0.run("insert or replace into meta values(?,?)", [.text(key), .text(value)]) } }
+    /// Texts of a file whose meaning is still to be worked out.
+    func isOpen(_ file: Int64, _ langs: [String]) throws -> Bool { langs.isEmpty ? false : try look { try $0.number("select count(*) from files where id=? and state<=1", [.int(file)]) + $0.number("select count(*) from passages where file=? and vec is null and lang in (\(langs.map { _ in "?" }.joined(separator: ",")))", [.int(file)] + langs.map { .text($0) }) > 0 } }
     /// macOS brought another model: what was worked out with the old one is of no use.
     func checkModels(_ now: String) throws {
         try write { d in
             guard try d.string("select value from meta where key='models'") != now else { return }
-            try d.whole { try d.run("update passages set vec=null where vec is not null"); try d.run("insert or replace into meta values('models',?)", [.text(now)]) }
+            try d.whole { try d.run("update passages set vec=null where vec is not null"); try d.run("insert or replace into meta values('models',?)", [.text(now)]); try d.run("delete from meta where key='centres'") }
             matrix.clear()
         }
     }
