@@ -1,0 +1,202 @@
+# e01 | Boiler service report
+The heating engineer visited on Monday morning. He replaced the pressure valve and bled all six radiators. The burner was cleaned and the flue gas values are within the limits. The next yearly service is due in October. The invoice of 145 euros was paid by card.
+? m | why was the house so cold and who repaired it
+? w | radiators pressure valve
+# e02 | Rental contract, Mill Lane 4
+The tenant rents the two-room flat on the second floor from the first of March. The monthly rent is 780 euros, payable by the third working day. Notice must be given in writing three months before the end of a month. Pets need the written consent of the landlord. A deposit of two monthly rents is kept on a separate account.
+? m | am I allowed to keep a dog in my apartment
+? w | notice three months landlord
+# e03 | Blood test results
+Your cholesterol is slightly raised, all other values are normal. Vitamin D is low, so we advise a supplement during winter. Please repeat the test in six months. No medication is needed at this time. If you feel tired or dizzy, call the practice.
+? m | what did the doctor say about my health
+? w | vitamin D supplement
+# e04 | Lentil soup
+Fry the onions and carrots in olive oil until soft. Add red lentils, cumin and a litre of stock. Simmer for twenty minutes and blend half of it. Season with lemon juice and salt, and serve with warm flatbread. It keeps for three days in the fridge.
+? m | easy vegetarian dinner idea
+? w | red lentils cumin
+# e05 | Minutes of the board meeting
+Present were all five members. The budget for next year was approved with one abstention. The board decided to postpone the move to the new office until autumn. Marta will ask three firms for quotes for the furniture. The next meeting takes place on 14 May.
+? m | when will the company relocate
+? w | budget approved abstention
+# e06 | Flight confirmation
+Your booking is confirmed. Departure from Hamburg on 12 June at 07:35, arrival in Lisbon at 10:20. One cabin bag and one suitcase of up to 23 kilos are included. Online check-in opens 24 hours before departure. Please be at the gate thirty minutes early.
+? m | what time does my plane to Portugal leave
+? w | Hamburg Lisbon suitcase
+# e07 | Letter to the insurance company
+On 3 February a pipe burst in the bathroom and water ran through the ceiling of the kitchen below. The plaster and two cupboards are damaged. Photos and the plumber's estimate are attached. I ask you to cover the repair under my household policy.
+? m | claim for flood in the home
+? w | plumber estimate ceiling
+# e08 | Letter of application
+I am applying for the position of project manager in your construction department. For eight years I have led teams of up to twelve people and delivered bridges and car parks on time. I speak English, Dutch and some Polish. I could start in September and look forward to an interview.
+? m | looking for a new job as an engineer
+? w | construction department interview
+# e09 | School letter: trip to the museum
+On Thursday class 4b visits the natural history museum. The children need a packed lunch, a raincoat and four euros for the tram. We leave at 8:15 and are back by one o'clock. Two parents are still wanted to come along and help. Please sign and return the slip.
+? m | what must my daughter bring for the excursion
+? w | tram raincoat packed lunch
+# e10 | How to repair a flat tyre
+Turn the bicycle upside down and open the quick release. Take off the tyre with two levers and pull out the inner tube. Pump it up and listen for the hole, then roughen the rubber and glue on a patch. Check the tyre for glass before you put it back.
+? m | my bike has a puncture
+? w | inner tube patch glue
+# e11 | Energy bill
+Between January and December you used 2,840 kilowatt hours of electricity. That is nine percent less than the year before. After your monthly payments a credit of 63.20 euros remains, which we will transfer to your bank account. Your new monthly payment is 71 euros.
+? m | do I get money back for power
+? w | kilowatt hours credit
+# e12 | Garden plan for spring
+Sow peas and spinach outside from the middle of March. Tomatoes start on the window sill and move to the greenhouse after the last frost. The bed along the wall gets compost and three rows of potatoes. Beans follow in May. Water the seedlings every evening.
+? m | when should I plant vegetables
+? w | greenhouse frost tomatoes
+# e13 | Speech for the wedding
+Dear Anna, dear Tom, dear guests. I have known the groom since we were seven and stole apples together. Nobody thought that he would ever learn to dance. Then he met Anna. May your home always be full of laughter. Please raise your glasses to the happy couple.
+? m | toast for a marriage from the best man
+? w | groom stole apples
+# e14 | Router set-up
+Plug the grey cable into the socket marked WAN and wait until the light stops blinking. Connect your laptop with the network name on the sticker. Open the settings page and choose a new password for the wireless network. Restart the device if there is no connection after five minutes.
+? m | how do I get the internet working at home
+? w | sticker WAN blinking
+# e15 | Complaint about a washing machine
+The machine I bought from you in November stops in the middle of the spin cycle and leaks. Your technician came twice without success. I therefore ask for a replacement or my money back within fourteen days. The receipt is enclosed. If I do not hear from you, I will turn to the consumer office.
+? m | I want a refund for a broken appliance
+? w | spin cycle technician
+# e16 | Training plan for ten kilometres
+In the first four weeks run three times a week for half an hour, slowly enough to talk. From week five add one session with short fast intervals. Rest on the day after a long run. In the last week do less, sleep well and drink enough. Do not wear new shoes on the day of the race.
+? m | getting fit for a marathon
+? w | intervals rest long run
+# e17 | Will
+I leave my house and the savings to my two children in equal parts. My brother receives the piano and the stamp collection. The animal shelter in Weston gets five thousand pounds. My sister Ruth shall see that everything is carried out. Any earlier will is no longer valid.
+? m | who inherits after death
+? w | piano stamp collection
+# e18 | Car inspection
+The brake pads at the front are worn down to three millimetres and should be changed within the next two thousand kilometres. The left dipped headlight was replaced. Oil and air filter are new. The battery is still good. The vehicle passed the inspection until March 2028.
+? m | is my automobile safe to drive
+? w | brake pads headlight
+# e19 | Tax letter
+Your assessment for the past year is ready. You have to pay a further 412 pounds by the end of January. You may object in writing within thirty days. If you cannot pay the whole amount at once, ask us for instalments. Keep this letter with your records.
+? m | how much do I still owe the government
+? w | assessment instalments object
+# e20 | Care of a sourdough starter
+Feed the starter once a week with equal weights of flour and water. Leave it in a warm place until it has doubled, then put it back in the fridge. If a grey liquid stands on top, pour it off. Before baking, feed it the evening before. A spoonful is enough to begin again.
+? m | baking bread with natural yeast
+? w | starter flour doubled
+# e21 | Emergency plan for the office
+If you discover a fire, press the red button and warn your colleagues. Leave the building by the stairs, never by the lift. The assembly point is the car park behind the canteen. The first-aid box hangs beside the reception. Floor wardens count everyone and report to the fire brigade.
+? m | what to do when there is smoke at work
+? w | assembly point canteen
+# e22 | Contract with a gym
+The membership runs for twelve months and renews by one month at a time. You can use all machines, the sauna and the classes. The fee is 29.90 per month. You can pause the contract during illness with a doctor's note. Cancel by email four weeks before the end.
+? m | how to quit the fitness studio
+? w | sauna classes membership
+# e23 | Notes on a lecture about bees
+A colony has up to fifty thousand workers in summer and one queen. Workers live for about six weeks, the queen for several years. With a dance they tell each other where flowers are. A third of our food depends on pollination. Mites and pesticides are the greatest dangers.
+? m | how insects communicate
+? w | queen colony mites
+# e24 | Request for parental leave
+I would like to take parental leave from the first of August, for twelve months, after the birth of our second child. During this time I could work ten hours a week from home. Please confirm the dates in writing. I am glad to train the person who will stand in for me.
+? m | time off work with a new baby
+? w | birth second child August
+# e25 | Hotel booking
+We have reserved a double room with a view of the lake for you, for three nights from 18 to 21 July. Breakfast is served from seven to ten. You can park behind the house free of charge. Free cancellation is possible until two days before arrival. Dogs are welcome.
+? m | where do we stay in the summer holidays
+? w | double room lake breakfast
+# e26 | Quarterly sales report
+Sales rose by twelve percent against the same quarter of last year. The new coffee machines sold best, above all in the north. Returns fell to two percent. In the south two shops closed. For the next quarter we expect a small decline because of the holidays.
+? m | how is the business doing
+? w | returns shops quarter
+# e27 | Instructions for the cat sitter
+Minka gets half a tin in the morning and dry food in the evening. Fresh water stands beside the balcony door. The litter box is in the bathroom and should be cleaned every day. She hides under the bed when the bell rings. The vet's number is on the fridge.
+? m | feeding my pet while I am away
+? w | litter box balcony
+# e28 | History of our village
+The village is first named in a document of 1284. In the seventeenth century a fire destroyed nearly all houses. The mill worked until 1931 and is a museum today. With the railway came the brick factory and many new families. The church tower is the oldest building.
+? m | what happened here in the middle ages
+? w | railway brick factory
+# e29 | Loan agreement
+The bank lends the customer 18,000 pounds at a fixed interest rate of 4.1 percent. It is paid back in sixty equal monthly amounts. Extra payments of up to ten percent a year are free. If two payments are missed, the bank may ask for the whole sum at once.
+? m | borrowing money for a new kitchen
+? w | fixed interest rate sixty
+# e30 | Painting the living room
+Move the furniture to the middle and cover it with sheets. Fill holes and sand them smooth. Tape the skirting boards and sockets. Use a brush for the corners and a roller for the walls. Two coats of white are needed, with four hours of drying between them.
+? m | redecorating the lounge
+? w | roller skirting boards tape
+# e31 | Piano lessons
+Lessons take place every Wednesday at five for forty-five minutes. Please practise scales for ten minutes a day before you play the pieces. For the concert in June we prepare a waltz by Chopin. Lessons that are cancelled less than a day before have to be paid.
+? m | learning a musical instrument
+? w | scales waltz Chopin
+# e32 | Warranty card for headphones
+We repair or replace the headphones free of charge within two years of purchase if a part fails under normal use. Damage from falls or water is not covered. Send the device with the receipt to our service address. The battery is covered for one year only.
+? m | guarantee for my earphones
+? w | falls water covered battery
+# e33 | Packing list for the hike
+Boots that are worn in, two pairs of wool socks, rain jacket, hat and gloves. A map and a compass, because there is no signal in the valley. Two litres of water, nuts and chocolate. Plasters, a torch and a whistle. The hut is booked under the name Berger.
+? m | what to take on a walk in the mountains
+? w | compass whistle torch
+# e34 | Dentist appointment
+We remind you of your appointment on Tuesday 9 September at 14:40. A check-up and professional cleaning are planned. Please bring your insurance card and arrive ten minutes early. If you cannot come, tell us at least one day before.
+? m | when do I have to get my teeth looked at
+? w | check-up professional cleaning
+# e35 | Password rules for staff
+Use a different password of at least fourteen characters for every service. Never write it on paper and never give it to anyone, not even to the help desk. Turn on the second step at log-in. Report strange emails with links at once and do not click on them.
+? m | protection against hackers and phishing
+? w | fourteen characters help desk
+# e36 | Autumn walk, a poem
+The leaves fall gold upon the lane, the wind has washed the hills with rain. A single crow calls from the oak, the chimneys send up threads of smoke. I walk alone, my steps are slow, and think of you, so long ago.
+? m | sad verses about missing someone
+? w | crow oak chimneys
+# e37 | Solar panels: offer
+We offer fourteen panels with 5.9 kilowatts on the south roof, with an inverter and a battery of seven kilowatt hours. Installation takes two days and includes the scaffold. The price is 13,400 including tax. You will cover about sixty percent of your own needs.
+? m | making my own green power
+? w | inverter scaffold roof
+# e38 | Birthday party for Leo
+Leo turns six on Saturday. We have invited eight children from two until six. First a treasure hunt in the park, then cake and lemonade. Grandma brings balloons. If it rains, we play in the cellar. Remember the candles and small presents for the guests.
+? m | celebration for a little boy
+? w | treasure hunt balloons
+# e39 | Study on sleep
+We observed 214 adults for eight weeks. Those who put away their phones an hour before bed fell asleep eleven minutes faster. Coffee after two in the afternoon had the opposite effect. No difference between men and women was found. Longer studies are needed.
+? m | tips against insomnia
+? w | phones adults coffee
+# e40 | Divorce: agreement on the children
+The children live with their mother and spend every second weekend and half of the school holidays with their father. Both parents decide together about school and doctors. The father pays 640 a month towards their keep. Changes have to be agreed in writing.
+? m | custody after separation
+? w | second weekend school holidays
+# e41 | Chess club news
+On Friday our first team won five to three against Norwich and is now second in the league. The summer tournament has seven rounds, with ten minutes for each player. Beginners are welcome on Mondays. We need somebody to look after the website.
+? m | board game competition
+? w | Norwich league rounds
+# e42 | Safety sheet: bleach
+Causes severe burns to skin and eyes. Wear gloves and goggles. Never mix with acids, because poisonous chlorine gas is formed. If it gets into the eyes, rinse with water for fifteen minutes and see a doctor. Keep locked away from children.
+? m | dangerous cleaning product
+? w | chlorine goggles acids
+# e43 | Moving house: checklist
+Cancel the electricity and tell the bank your new address. Have the post redirected for six months. Order a van and ask four friends to carry. Label the boxes by room. Read the meters on the last day and take photos. Hand over all keys against a receipt.
+? m | relocating to another town, things to remember
+? w | meters van redirected
+# e44 | Review of a novel
+The book tells of three sisters who inherit a lighthouse. The first half is slow, but the language is beautiful. The ending surprised me and made me cry. The minor characters stay pale. All in all a warm story for long evenings, four stars out of five.
+? m | something good to read
+? w | lighthouse sisters inherit
+# e45 | Planning permission
+The council permits the building of a garage of six by three metres on the north side of your land. The height may not exceed 2.6 metres. Work has to begin within three years. The rainwater must drain on your own land. A fee of 180 is due.
+? m | am I allowed to construct a shed for the car
+? w | rainwater council height
+# e46 | Eulogy for grandfather
+He was a carpenter, and his hands could make anything out of wood. After the war he built the house in which we all grew up. He was a man of few words, but he never forgot a birthday. We will miss his whistling in the workshop. Rest in peace.
+? m | funeral speech
+? w | carpenter whistling workshop
+# e47 | Allergy pass
+The patient reacts strongly to penicillin and to wasp stings. In an emergency give adrenaline in the thigh and call an ambulance. Hazelnuts cause itching in the mouth. The patient always carries two pens with him. Tell every doctor and dentist about it.
+? m | which antibiotics are not tolerated
+? w | wasp adrenaline hazelnuts
+# e48 | Volunteering at the food bank
+We collect bread, fruit and tins from eleven supermarkets and give them to two hundred families every week. Drivers are needed on Tuesdays and Fridays from eight to eleven. You need a driving licence and comfortable shoes. Coffee and good company are included.
+? m | helping poor people in my spare time
+? w | supermarkets drivers tins
+? n | quantum chromodynamics lattice
+? n | how to breed tropical fish
+? n | submarine periscope maintenance
+? n | knitting a scarf
+? n | Roman emperors of the third century
+? n | buying shares in a mining firm
+? n | how to tune a violin
+? n | volcanic eruption in Iceland
+? n | bicycle race results in Belgium
+? n | learning the Python programming language

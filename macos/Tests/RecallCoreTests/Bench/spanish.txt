@@ -1,0 +1,51 @@
+# s01 | Revisión de la caldera
+El técnico cambió la válvula y purgó los seis radiadores el lunes por la mañana. Se limpió el quemador y los valores son correctos. La próxima revisión será en octubre. La factura de 145 euros se pagó con tarjeta.
+? m | por qué hacía tanto frío en casa
+? w | radiadores válvula
+# s02 | Contrato de alquiler
+El inquilino alquila el piso de dos habitaciones en la segunda planta desde el uno de marzo. La renta es de 780 euros al mes. El preaviso es de tres meses. Los animales necesitan el permiso del propietario.
+? m | puedo tener un perro
+? w | preaviso inquilino
+# s03 | Resultados del análisis
+Su colesterol está un poco alto, los demás valores son normales. La vitamina D está baja y recomendamos un suplemento en invierno. Repita el análisis dentro de seis meses. No hace falta medicación.
+? m | qué dijo el médico sobre mi salud
+? w | colesterol suplemento
+# s04 | Sopa de lentejas
+Sofría las cebollas y las zanahorias en aceite de oliva. Añada lentejas rojas, comino y un litro de caldo. Cueza veinte minutos a fuego lento y triture la mitad. Sazone con limón y sal.
+? m | idea fácil para una cena vegetariana
+? w | lentejas comino
+# s05 | Confirmación del vuelo
+Su reserva está confirmada. Salida de Sevilla el 12 de junio a las 07:35, llegada a Lisboa a las 10:20. Se incluyen un bolso de mano y una maleta de 23 kilos. La facturación abre 24 horas antes.
+? m | viaje a Portugal
+? w | Sevilla maleta
+# s06 | Carta al seguro
+El 3 de febrero reventó una tubería en el baño y el agua atravesó el techo de la cocina. El yeso y dos armarios están dañados. Adjunto fotos y el presupuesto del fontanero.
+? m | comunicar una inundación en la vivienda
+? w | presupuesto fontanero
+# s07 | Carta de presentación
+Me presento al puesto de jefa de proyecto en su departamento de construcción. Desde hace ocho años dirijo equipos de doce personas y he entregado puentes y aparcamientos a tiempo. Podría empezar en septiembre.
+? m | buscar un nuevo empleo
+? w | puentes aparcamientos
+# s08 | Excursión al museo
+El jueves la clase visita el museo de ciencias naturales. Los niños necesitan un bocadillo, un impermeable y cuatro euros para el tranvía. Salimos a las 8:15 y volvemos hacia la una. Buscamos a dos padres que acompañen.
+? m | qué tiene que llevar mi hija al colegio
+? w | tranvía bocadillo
+# s09 | Plan del huerto
+Siembre guisantes y espinacas al aire libre desde mediados de marzo. Los tomates empiezan en la ventana y pasan al invernadero después de la última helada. Tres filas de patatas junto al muro.
+? m | cuándo plantar verduras
+? w | invernadero helada
+# s10 | Testamento
+Dejo mi casa y mis ahorros a mis dos hijos a partes iguales. Mi hermano recibe el piano y la colección de sellos. El refugio de animales recibe cinco mil euros. Queda anulado todo testamento anterior.
+? m | quién hereda tras la muerte
+? w | sellos piano
+# s11 | Cita con el dentista
+Le recordamos su cita del martes 9 de septiembre a las 14:40. Están previstas una revisión y una limpieza profesional. Traiga su tarjeta sanitaria y avise un día antes si no puede venir.
+? m | cuándo me miran los dientes
+? w | limpieza profesional
+# s12 | Contrato de préstamo
+El banco presta al cliente 18.000 euros a un interés fijo del 4,1 por ciento. La devolución se hace en sesenta cuotas iguales. Si faltan dos cuotas, se debe pagar toda la suma.
+? m | pedir dinero para la cocina
+? w | cuotas interés
+? n | física cuántica de los quarks
+? n | tejer una bufanda
+? n | erupción volcánica en Islandia

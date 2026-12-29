@@ -1,0 +1,85 @@
+# d01 | Wartung der Heizung
+Der Monteur hat am Montag das Überdruckventil getauscht und alle sechs Heizkörper entlüftet. Der Brenner wurde gereinigt, die Abgaswerte sind in Ordnung. Die nächste Wartung ist im Oktober fällig. Die Rechnung über 145 Euro wurde mit Karte bezahlt.
+? m | warum war es zu Hause so kalt
+? w | Heizkörper entlüftet
+# d02 | Mietvertrag
+Der Mieter mietet die Zweizimmerwohnung im zweiten Stock ab dem ersten März. Die Miete beträgt 780 Euro im Monat. Die Kündigung muss drei Monate vorher schriftlich erfolgen. Haustiere brauchen die Zustimmung des Vermieters. Die Kaution beträgt zwei Monatsmieten.
+? m | darf ich einen Hund halten
+? w | Kündigungen Vermieter
+# d03 | Laborergebnis
+Ihr Cholesterin ist leicht erhöht, alle anderen Werte sind normal. Vitamin D ist zu niedrig, wir raten im Winter zu einem Präparat. Bitte wiederholen Sie die Untersuchung in sechs Monaten. Medikamente sind nicht nötig.
+? m | was hat der Arzt über meine Gesundheit gesagt
+? w | Cholesterin Präparat
+# d04 | Linsensuppe
+Zwiebeln und Möhren in Olivenöl weich braten. Rote Linsen, Kreuzkümmel und einen Liter Brühe dazugeben. Zwanzig Minuten köcheln lassen und die Hälfte pürieren. Mit Zitronensaft und Salz abschmecken und mit warmem Fladenbrot servieren.
+? m | einfaches vegetarisches Abendessen
+? w | rote Linsen Brühe
+# d05 | Flugbestätigung
+Ihre Buchung ist bestätigt. Abflug in Hamburg am 12. Juni um 07:35 Uhr, Ankunft in Lissabon um 10:20 Uhr. Ein Handgepäck und ein Koffer bis 23 Kilo sind enthalten. Der Check-in öffnet 24 Stunden vorher.
+? m | Reise nach Portugal
+? w | Abflug Hamburg Koffer
+# d06 | Schreiben an die Versicherung
+Am 3. Februar ist im Bad ein Rohr geplatzt, und das Wasser lief durch die Decke in die Küche. Der Putz und zwei Schränke sind beschädigt. Fotos und der Kostenvoranschlag des Klempners liegen bei. Ich bitte um Übernahme der Reparatur.
+? m | Überschwemmung in der Wohnung melden
+? w | Kostenvoranschlag Klempner
+# d07 | Bewerbung
+Hiermit bewerbe ich mich als Projektleiterin in Ihrer Bauabteilung. Seit acht Jahren führe ich Teams mit bis zu zwölf Personen und habe Brücken und Parkhäuser pünktlich übergeben. Ich spreche Englisch und etwas Polnisch und könnte im September anfangen.
+? m | neue Arbeitsstelle suchen
+? w | Brücken Parkhäuser
+# d08 | Ausflug ins Museum
+Am Donnerstag besucht die Klasse 4b das Naturkundemuseum. Die Kinder brauchen ein Pausenbrot, eine Regenjacke und vier Euro für die Straßenbahn. Abfahrt ist um 8:15 Uhr, zurück sind wir gegen ein Uhr. Zwei Eltern werden noch als Begleitung gesucht.
+? m | was muss meine Tochter in die Schule mitbringen
+? w | Straßenbahn Regenjacke
+# d09 | Stromrechnung
+Von Januar bis Dezember haben Sie 2.840 Kilowattstunden verbraucht, neun Prozent weniger als im Vorjahr. Nach Abzug Ihrer Abschläge bleibt ein Guthaben von 63,20 Euro, das wir auf Ihr Konto überweisen. Ihr neuer Abschlag beträgt 71 Euro.
+? m | bekomme ich Geld für Energie zurück
+? w | Guthaben Abschlag
+# d10 | Gartenplan
+Erbsen und Spinat ab Mitte März ins Freie säen. Tomaten wachsen auf der Fensterbank und kommen nach dem letzten Frost ins Gewächshaus. Das Beet an der Mauer bekommt Kompost und drei Reihen Kartoffeln. Bohnen folgen im Mai.
+? m | wann soll ich Gemüse pflanzen
+? w | Gewächshaus Frost
+# d11 | Reklamation der Waschmaschine
+Die im November gekaufte Maschine bleibt beim Schleudern stehen und läuft aus. Ihr Techniker war zweimal ohne Erfolg hier. Ich verlange deshalb Ersatz oder mein Geld zurück, innerhalb von vierzehn Tagen. Der Kassenbon liegt bei.
+? m | defektes Haushaltsgerät umtauschen
+? w | Schleudern Techniker
+# d12 | Testament
+Mein Haus und die Ersparnisse gehen zu gleichen Teilen an meine beiden Kinder. Mein Bruder erhält das Klavier und die Briefmarken. Das Tierheim bekommt fünftausend Euro. Frühere Verfügungen sind ungültig.
+? m | wer erbt nach dem Tod
+? w | Klavier Briefmarken
+# d13 | Verhalten bei Feuer
+Drücken Sie den roten Knopf und warnen Sie die Kollegen. Verlassen Sie das Gebäude über die Treppe, nie mit dem Aufzug. Sammelpunkt ist der Parkplatz hinter der Kantine. Der Verbandskasten hängt neben dem Empfang.
+? m | was tun, wenn es im Büro brennt
+? w | Sammelpunkt Kantine
+# d14 | Elternzeit
+Nach der Geburt unseres zweiten Kindes möchte ich ab dem ersten August zwölf Monate Elternzeit nehmen. In dieser Zeit könnte ich zehn Stunden in der Woche von zu Hause arbeiten. Bitte bestätigen Sie mir die Termine schriftlich.
+? m | Pause vom Beruf wegen Baby
+? w | Geburt August
+# d15 | Katze versorgen
+Minka bekommt morgens eine halbe Dose und abends Trockenfutter. Frisches Wasser steht neben der Balkontür. Das Klo im Bad jeden Tag säubern. Wenn es klingelt, versteckt sie sich unter dem Bett. Die Nummer der Tierärztin hängt am Kühlschrank.
+? m | Haustier füttern während des Urlaubs
+? w | Trockenfutter Balkontür
+# d16 | Kreditvertrag
+Die Bank leiht dem Kunden 18.000 Euro zu einem festen Zinssatz von 4,1 Prozent. Die Rückzahlung erfolgt in sechzig gleichen Raten. Sondertilgungen bis zehn Prozent im Jahr sind frei. Bei zwei versäumten Raten wird die ganze Summe fällig.
+? m | Geld borgen für eine neue Küche
+? w | Zinssatz Sondertilgung
+# d17 | Zahnarzttermin
+Wir erinnern Sie an Ihren Termin am Dienstag, 9. September, um 14:40 Uhr. Geplant sind Kontrolle und professionelle Reinigung. Bringen Sie bitte Ihre Versichertenkarte mit und sagen Sie spätestens einen Tag vorher ab.
+? m | wann werden meine Zähne untersucht
+? w | professionelle Reinigung
+# d18 | Umzug
+Strom abmelden und der Bank die neue Adresse mitteilen. Post für sechs Monate nachsenden lassen. Transporter bestellen und vier Freunde zum Tragen bitten. Kisten nach Zimmern beschriften. Am letzten Tag die Zähler ablesen und alle Schlüssel übergeben.
+? m | in eine andere Stadt ziehen
+? w | Zähler ablesen Transporter
+# d19 | Notfallausweis
+Der Patient reagiert stark auf Penizillin und auf Wespenstiche. Im Notfall Adrenalin in den Oberschenkel spritzen und den Rettungswagen rufen. Haselnüsse verursachen Juckreiz im Mund. Zwei Spritzen sind immer dabei.
+? m | welche Allergien sind bekannt
+? w | Wespenstiche Adrenalin
+# d20 | Baugenehmigung
+Die Stadt genehmigt den Bau einer Garage von sechs mal drei Metern auf der Nordseite Ihres Grundstücks. Die Höhe darf 2,6 Meter nicht überschreiten. Das Regenwasser muss auf dem eigenen Grundstück versickern.
+? m | darf ich einen Stellplatz für mein Auto errichten
+? w | Regenwasser Nordseite
+? n | Quantenphysik der Quarks
+? n | Schal stricken
+? n | römische Kaiser
+? n | Vulkanausbruch auf Island
+? n | Geige stimmen
