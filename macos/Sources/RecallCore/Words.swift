@@ -20,7 +20,7 @@ public enum Words {
     }
     /// Words between everything that is no letter or digit. Chinese, Japanese and Korean have no gaps: there every two signs make a word.
     static func tokens(_ s: String) -> [Token] {
-        var out: [Token] = [], start: String.Index?, run: [String.Index] = []
+        var out: [Token] = [], start: String.Index?, run: [String.Index] = [], isHiragana = false
         func endWord(_ i: String.Index) { if let a = start { let w = fold(String(s[a..<i])).filter { $0.isLetter || $0.isNumber }; if !w.isEmpty, w.utf8.count <= 200 { out.append(Token(range: a..<i, word: w, isPair: false)) }; start = nil } }
         func endRun(_ i: String.Index) {
             if run.count == 1 { out.append(Token(range: run[0]..<i, word: fold(String(s[run[0]..<i])), isPair: true)) }
@@ -29,7 +29,13 @@ public enum Words {
         }
         for i in s.indices {
             let c = s[i], u = c.unicodeScalars.first!
-            if u.value >= 0x1100, script(u) != nil { endWord(i); run.append(i) }
+            if u.value >= 0x1100, let k = script(u) {
+                endWord(i)
+                // Japanese endings are written in hiragana: they part words like a gap
+                if (k == .hiragana) != isHiragana { endRun(i) }
+                isHiragana = k == .hiragana
+                run.append(i)
+            }
             else if c.isLetter || c.isNumber { endRun(i); if start == nil { start = i } }
             else { endWord(i); endRun(i) }
         }
@@ -45,9 +51,11 @@ public enum Words {
         /// Several for a phrase, else one.
         var words: [String]
         var isExact: Bool
+        /// A single sign of Chinese or Japanese; it may begin a longer word.
+        var isSign = false
         /// The word without its ending.
         var stem: String?
-        func matches(_ w: String) -> Bool { w == words[0] || !isExact && (words[0].count >= 4 && w.hasPrefix(words[0]) || stem.map { w.hasPrefix($0) && w.count <= $0.count + 6 } ?? false) }
+        func matches(_ w: String) -> Bool { w == words[0] || isSign && w.hasPrefix(words[0]) || !isExact && (words[0].count >= 4 && w.hasPrefix(words[0]) || stem.map { w.hasPrefix($0) && w.count <= $0.count + 6 } ?? false || Words.stem(w) == words[0]) }
     }
     static let common: Set<String> = Set("""
     the a an and or of to in is are was were be been it its i my me we you your he she his her they their them our us do does did what when where which who why how for on at with from by this that these those am have has had can could will would may must should not no there while some if so as but than then up out about also all any each very more most just get got
@@ -79,7 +87,7 @@ public enum Words {
             if t.isPair {
                 // Endings and small words of Japanese are written in hiragana
                 let isDull = t.word.unicodeScalars.contains { script($0) == .hiragana }
-                (isDull ? { dull.append($0) } : { plain.append($0) })(Term(words: [t.word], isExact: true))
+                (isDull ? { dull.append($0) } : { plain.append($0) })(Term(words: [t.word], isExact: true, isSign: t.word.count == 1))
             } else {
                 let x = Term(words: [t.word], isExact: false, stem: stem(t.word))
                 if common.contains(t.word) || t.word.count == 1 && !t.word.first!.isNumber { dull.append(x) } else { plain.append(x) }
@@ -91,6 +99,7 @@ public enum Words {
     /// The same for SQLite's full-text search. Only letters and digits get into it.
     static func match(_ t: Term) -> String {
         let p = "\"" + t.words.joined(separator: " ") + "\""
+        if t.isSign { return p + "*" }
         if t.isExact { return p }
         var all = [p]
         if t.words[0].count >= 4 { all.append(p + "*") }

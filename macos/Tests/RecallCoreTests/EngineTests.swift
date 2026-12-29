@@ -1,0 +1,268 @@
+import Foundation
+import Testing
+@testable import RecallCore
+
+/// An engine on the invented folder of a sandbox.
+final class Bed {
+    let box: Sandbox, engine: Engine
+    final class Notes: @unchecked Sendable { let turn = NSLock(); var last = Status(), all: [Status.Doing] = []; func add(_ s: Status) { turn.withLock { last = s; all.append(s.doing) } } }
+    let notes = Notes()
+    init(_ box: Sandbox = Sandbox(), place: URL? = nil, onBattery: Bool = false) {
+        self.box = box
+        engine = Engine(place: place ?? box.place, program: program, power: { (onBattery, false, false) })
+        engine.gap = 0.05
+    }
+    func start() throws { #expect(try engine.claim()); let n = notes; engine.start { n.add($0) } }
+    deinit { engine.stop() }
+    @discardableResult func until(_ what: String, _ seconds: Double = 60, _ body: () throws -> Bool) rethrows -> Bool {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while Date.now < end { if try body() { return true }; usleep(30_000) }
+        Issue.record("Not in time: \(what). \(notes.turn.withLock { "\(notes.last)" })")
+        return false
+    }
+    func rest(_ seconds: Double = 60) { engine.lookAgain(); until("rest", seconds) { engine.isAtRest } }
+    func names(_ q: String) -> [String] { ((try? engine.search(q))?.hits ?? []).filter(\.hasWords).map(\.name).sorted() }
+}
+/// Every byte the app keeps.
+func holds(_ place: URL, _ marker: String) -> [String] {
+    let all = FileManager.default.enumerator(at: place, includingPropertiesForKeys: nil)!.allObjects as! [URL]
+    return all.filter { (try? Data(contentsOf: $0))?.range(of: Data(marker.utf8)) != nil }.map(\.lastPathComponent)
+}
+
+@Suite(.serialized) struct EngineTests {
+    @Test func followsWhatHappensInAFolder() throws {
+        let b = Bed()
+        b.box.write("one.txt", "The zebrafinch sings in the morning.")
+        b.box.write("sub/two.md", "# Walrus\nA walruskeeper needs warm gloves.")
+        let before = try FileManager.default.attributesOfItem(atPath: b.box.docs.appendingPathComponent("one.txt").path)
+        var s = stat(); lstat(b.box.docs.appendingPathComponent("one.txt").path, &s)
+        let times = [s.st_atimespec.tv_sec, s.st_atimespec.tv_nsec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_nsec]
+        try b.start()
+        usleep(300_000)
+        #expect(try b.engine.search("zebrafinch").hits.isEmpty)
+        try b.engine.add(b.box.docs)
+        b.until("found") { b.names("zebrafinch") == ["one.txt"] && b.names("walruskeeper") == ["two.md"] }
+        // Nothing about the file is different
+        lstat(b.box.docs.appendingPathComponent("one.txt").path, &s)
+        #expect(times == [s.st_atimespec.tv_sec, s.st_atimespec.tv_nsec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_nsec])
+        #expect(try FileManager.default.attributesOfItem(atPath: b.box.docs.appendingPathComponent("one.txt").path)[.modificationDate] as? Date == before[.modificationDate] as? Date)
+        // By itself, without being told
+        b.box.write("three.txt", "A new pangolinhouse was built.")
+        b.box.write("one.txt", "Now it is about a quokkagarden.")
+        b.until("noticed") { b.names("pangolinhouse") == ["three.txt"] && b.names("quokkagarden") == ["one.txt"] && b.names("zebrafinch").isEmpty }
+        // Moved: found in the new place, and not read again
+        try FileManager.default.moveItem(at: b.box.docs.appendingPathComponent("sub"), to: b.box.docs.appendingPathComponent("other"))
+        b.until("moved") { (try? b.engine.search("walruskeeper").hits.first?.path) == "other/two.md" }
+        try FileManager.default.removeItem(at: b.box.docs.appendingPathComponent("three.txt"))
+        b.until("deleted") { b.names("pangolinhouse").isEmpty }
+        b.rest()
+        // What a file once said is gone from the disk too
+        for w in ["zebrafinch", "pangolinhouse"] { #expect(holds(b.box.place, w) == [], "\(w)") }
+    }
+    @Test func aNameThatLooksSecretIsForgotten() throws {
+        let b = Bed()
+        b.box.write("list.txt", "The okapicode is in here.")
+        b.box.write("letters/a.txt", "The narwhalcode is in here.")
+        b.box.write("key.txt", "-----BEGIN OPENSSH PRIVATE KEY-----\naxolotlcode\n-----END OPENSSH PRIVATE KEY-----")
+        b.box.write(".env", "PLATYPUSCODE=1")
+        b.box.write("my passwords.txt", "ibexcode")
+        b.box.write("wallet/x.txt", "tapircode")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.rest()
+        #expect(b.names("okapicode") == ["list.txt"] && b.names("narwhalcode") == ["a.txt"])
+        for w in ["axolotlcode", "platypuscode", "PLATYPUSCODE", "ibexcode", "tapircode"] { #expect(holds(b.box.place, w) == [], "\(w)") }
+        #expect(Set(try b.engine.unread().filter(\.isLeftOut).map(\.name)) == ["key.txt", "my passwords.txt"])
+        try FileManager.default.moveItem(at: b.box.docs.appendingPathComponent("list.txt"), to: b.box.docs.appendingPathComponent("passwords.txt"))
+        try FileManager.default.moveItem(at: b.box.docs.appendingPathComponent("letters"), to: b.box.docs.appendingPathComponent("Credentials"))
+        b.rest()
+        for w in ["okapicode", "narwhalcode"] { #expect(b.names(w).isEmpty); #expect(holds(b.box.place, w) == [], "\(w)") }
+    }
+    @Test func nothingStaysOfAFolderTakenOut() throws {
+        let b = Bed()
+        for n in 0..<40 { b.box.write("a/n\(n).txt", "Invented gnuletter number \(n) about the lemurfair in the harbour town and its boats.") }
+        b.box.write("b/keep.txt", "The stoatmarket stays.")
+        try b.start()
+        let a = try b.engine.add(b.box.docs.appendingPathComponent("a"))
+        try b.engine.add(b.box.docs.appendingPathComponent("b"))
+        b.rest()
+        #expect(try b.engine.search("lemurfair").hits.count > 5)
+        #expect(holds(b.box.place, "lemurfair") != [])
+        try b.engine.remove(a.id)
+        // At once, before anything is deleted
+        #expect(b.names("lemurfair").isEmpty)
+        b.rest()
+        for w in ["lemurfair", "gnuletter", "n17.txt", a.id, "docs/a"] { #expect(holds(b.box.place, w) == [], "\(w)") }
+        #expect(b.names("stoatmarket") == ["keep.txt"])
+        try b.engine.deleteEverything()
+        b.rest()
+        for w in ["stoatmarket", "keep.txt"] { #expect(holds(b.box.place, w) == [], "\(w)") }
+        #expect(FileManager.default.fileExists(atPath: b.box.docs.appendingPathComponent("a/n3.txt").path))
+    }
+    /// Taken out, and the app ended before it got to deleting.
+    @Test func deletingGoesOnAfterARestart() throws {
+        let box = Sandbox()
+        box.write("a.txt", "The heronbook is old.")
+        do { let b = Bed(box); try b.start(); try b.engine.add(box.docs); b.rest() }
+        #expect(holds(box.place, "heronbook") != [])
+        try Data("[]".utf8).write(to: box.place.appendingPathComponent("folders.json"))
+        let b = Bed(box, onBattery: true)
+        try b.start()
+        b.until("deleted") { holds(box.place, "heronbook") == [] }
+        // And when it ended between deleting and writing the database anew
+        #expect(try b.engine.store.write { try $0.string("select value from meta where key='purged'") } == "0")
+    }
+    @Test func survivesACrashAtAnyMoment() throws {
+        let box = Sandbox()
+        for n in 0..<60 { box.write("n\(n).txt", "Page \(n) tells of the badgertrain. " + String(repeating: "Wagon \(n) rolls on. ", count: 60)) }
+        var copies: [URL] = []
+        do {
+            let b = Bed(box)
+            try b.start()
+            try b.engine.add(box.docs)
+            for k in 0..<4 {
+                b.until("some") { (try? b.engine.store.counts().values.first?.read ?? 0) ?? 0 >= k * 14 + 1 }
+                let c = box.url.appendingPathComponent("copy\(k)")
+                try FileManager.default.copyItem(at: box.place, to: c)
+                copies.append(c)
+            }
+        }
+        for c in copies {
+            let b = Bed(box, place: c)
+            try b.start()
+            b.rest()
+            let n = try b.engine.store.counts().values.first
+            #expect(n?.read == 60 && n?.all == 60)
+            #expect(try b.engine.store.write { try $0.number("select count(*) from passages where text like '%badgertrain%'") } == 60)
+            #expect(try b.engine.store.write { try $0.string("pragma integrity_check") } == "ok")
+            #expect(b.names("badgertrain").count > 5)
+        }
+    }
+    @Test func aDamagedIndexIsMadeAnew() throws {
+        let box = Sandbox()
+        for n in 0..<30 { box.write("n\(n).txt", "Page \(n) tells of the ferretboat. " + String(repeating: "Sail \(n) is white. ", count: 100)) }
+        do { let b = Bed(box); try b.start(); try b.engine.add(box.docs); b.rest() }
+        let file = box.place.appendingPathComponent("Index.noindex/recall.sqlite")
+        var d = try Data(contentsOf: file)
+        for whole in [true, false] {
+            if whole { d = Data(repeating: 7, count: d.count) } else { d = try Data(contentsOf: file); d.replaceSubrange(4_096..<min(d.count, 80_000), with: Data(repeating: 9, count: min(d.count, 80_000) - 4_096)) }
+            try d.write(to: file)
+            let b = Bed(box)
+            try b.start()
+            b.rest()
+            b.until("anew") { b.names("ferretboat").count > 5 && b.engine.isAtRest }
+            #expect(try b.engine.store.counts().values.first?.read == 30)
+            #expect(b.notes.turn.withLock { b.notes.last.news } != nil)
+            try b.engine.makeAnew()
+            b.rest()
+            #expect(try b.engine.store.counts().values.first?.read == 30)
+        }
+    }
+    /// An unplugged disk is not a deleted folder, and another folder in its place is not the picked one.
+    @Test func aFolderThatIsAwayKeepsItsTexts() throws {
+        let b = Bed()
+        b.box.write("disk/a.txt", "The marmotpaper is here.")
+        let disk = b.box.docs.appendingPathComponent("disk"), away = b.box.docs.appendingPathComponent("away")
+        try b.start()
+        let f = try b.engine.add(disk)
+        b.rest()
+        try FileManager.default.moveItem(at: disk, to: away)
+        b.rest()
+        #expect(b.names("marmotpaper") == ["a.txt"])
+        b.until("said") { b.notes.turn.withLock { b.notes.last.folders.first?.trouble }?.contains("not there") == true }
+        b.box.write("disk/b.txt", "A strange skunkpaper.")
+        b.rest()
+        #expect(b.names("skunkpaper").isEmpty && b.names("marmotpaper") == ["a.txt"])
+        b.until("said") { b.notes.turn.withLock { b.notes.last.folders.first?.trouble }?.contains("Another folder") == true }
+        // Picked again on purpose
+        #expect(try b.engine.add(disk).id == f.id)
+        b.rest()
+        #expect(b.names("skunkpaper") == ["b.txt"] && b.names("marmotpaper").isEmpty)
+    }
+    @Test func waitsAndPauses() throws {
+        let b = Bed(onBattery: true)
+        b.box.write("a.txt", "The lynxsong.")
+        try b.start()
+        let f = try b.engine.add(b.box.docs)
+        b.until("waits") { b.notes.turn.withLock { b.notes.last.doing } == .waiting("Waiting for the power adapter") && b.notes.turn.withLock { b.notes.last.count.waiting } == 1 }
+        #expect(b.names("lynxsong").isEmpty)
+        var s = b.engine.setting; s.waitsOnBattery = false
+        try b.engine.set(s)
+        b.until("read") { b.names("lynxsong") == ["a.txt"] }
+        try b.engine.pause(f.id, true)
+        b.box.write("b.txt", "The lynxdance.")
+        Thread.sleep(forTimeInterval: 3)
+        #expect(b.names("lynxdance").isEmpty && b.names("lynxsong") == ["a.txt"])
+        try b.engine.pause(f.id, false)
+        b.until("goes on") { b.names("lynxdance") == ["b.txt"] }
+    }
+    @Test func badFilesStopNothing() throws {
+        let b = Bed()
+        b.box.write("a.pdf", Data(repeating: 1, count: 5_000)); b.box.write("b.docx", Data("PK\u{3}\u{4}nonsense".utf8)); b.box.write("c.png", Data([1, 2, 3])); b.box.write("empty.txt", "")
+        b.box.write("z.txt", "The dormouseclock ticks.")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.rest()
+        #expect(b.names("dormouseclock") == ["z.txt"])
+        #expect(Set(try b.engine.unread().map(\.name)).isSuperset(of: ["a.pdf", "b.docx", "c.png"]))
+        #expect(try b.engine.unread().allSatisfy { !$0.reason.isEmpty })
+    }
+    @Test func keepsToItself() throws {
+        let b = Bed()
+        b.box.write("a.txt", "The voleyard.")
+        try b.start()
+        try b.engine.add(b.box.docs)
+        b.rest()
+        for u in FileManager.default.enumerator(at: b.box.place, includingPropertiesForKeys: nil)!.allObjects as! [URL] + [b.box.place] {
+            var s = stat(); lstat(u.path, &s)
+            #expect(s.st_mode & 0o077 == 0, "\(u.lastPathComponent)")
+        }
+        #expect(try b.box.place.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // Only one app at a time
+        #expect(try !Engine(place: b.box.place, program: program).claim())
+        // What may not be picked
+        for p in [NSHomeDirectory(), "/", "/Users", "/System", NSHomeDirectory() + "/Library"] where FileManager.default.fileExists(atPath: p) && p != NSHomeDirectory() { #expect(throws: Trouble.self) { try b.engine.add(URL(fileURLWithPath: p)) } }
+        for p in [b.box.docs, b.box.place, b.box.place.appendingPathComponent("Index.noindex")] { #expect(throws: Trouble.self) { try b.engine.add(p) } }
+        b.box.write("in/x.txt", "x")
+        #expect(throws: Trouble.self) { try b.engine.add(b.box.docs.appendingPathComponent("in")) }
+        #expect(throws: Trouble.self) { try b.engine.add(b.box.docs.deletingLastPathComponent()) }
+    }
+}
+
+struct WalkerTests {
+    @Test func linksNeverLeadOutside() throws {
+        let b = Sandbox(), m = FileManager.default
+        try m.createDirectory(at: b.url.appendingPathComponent("outside"), withIntermediateDirectories: true)
+        try Data("secret place".utf8).write(to: b.url.appendingPathComponent("outside/x.txt"))
+        b.write("in/a.txt", "a")
+        try m.createSymbolicLink(at: b.docs.appendingPathComponent("link"), withDestinationURL: b.url.appendingPathComponent("outside"))
+        try m.createSymbolicLink(at: b.docs.appendingPathComponent("link.txt"), withDestinationURL: b.url.appendingPathComponent("outside/x.txt"))
+        mkfifo(b.docs.appendingPathComponent("pipe.txt").path, 0o600)
+        let id = Walker.identity(b.docs.path)!
+        let l = try Walker.list(root: b.docs.path, id)
+        #expect(l.files.map(\.path) == ["in/a.txt"])
+        #expect(try Walker.list(root: b.docs.path, id, start: "link").files.isEmpty)
+        // Swapped for a link after it was listed
+        try m.removeItem(at: b.docs.appendingPathComponent("in"))
+        try m.createSymbolicLink(at: b.docs.appendingPathComponent("in"), withDestinationURL: b.url.appendingPathComponent("outside"))
+        #expect(throws: Walker.Changed.self) { try Walker.read(root: b.docs.path, id, l.files[0]) }
+        var x = l.files[0]
+        for p in ["../outside/x.txt", "link.txt", "link/x.txt", "pipe.txt"] { x.path = p; #expect(throws: (any Error).self) { try Walker.read(root: b.docs.path, id, x) } }
+    }
+    @Test func leavesOutWhatIsNotTheUsers() throws {
+        let b = Sandbox()
+        for p in ["ok.txt", ".hidden/a.txt", ".b.txt", "node_modules/c.txt", "My.app/d.txt", "Photos.photoslibrary/e.jpg", "Profile/f.txt", "Profile/cookies.sqlite", "Mail/Inbox.mbox", "Mail/g.txt", "h.key", "i.pem", "j.xyz", "~$k.docx"] { b.write(p, "x") }
+        var hidden = b.write("flag/m.txt", "x").deletingLastPathComponent()
+        var v = URLResourceValues(); v.isHidden = true
+        try hidden.setResourceValues(v)
+        #expect(try Walker.list(root: b.docs.path, Walker.identity(b.docs.path)!).files.map(\.path) == ["ok.txt"])
+    }
+    @Test func knowsNamesThatLookSecret() {
+        for n in [".env", "prod.env", ".env.local", "id_rsa.txt", "Passwords.xlsx", "myPasswords.txt", "Passwörter 2026.docx", "wallet.txt", "recovery-codes.pdf", "seed phrase.txt", "server.pem", "vault.kdbx", "API Key.txt", "client_secret.txt", "contraseñas.txt", "mots de passe.txt", "パスワード.txt", "PINs.txt"] { #expect(Rules.looksSecret(n), "\(n)") }
+        for n in ["Secretary.docx", "Pinselstriche.pdf", "Keynote notes.pdf", "monkey.txt", "Environment.pdf", "tokenizer notes.md", "invoice.pdf", "Urlaub.txt", "Geheimnisse des Gartens.pdf"] { #expect(!Rules.looksSecret(n), "\(n)") }
+    }
+    @Test func refusesFoldersOfTheSystem() {
+        for p in ["/", "/Users", "/Volumes", "/Library/Fonts", "/System/x", "/Applications", "/Users/x/Library/Mail", "/Users/x/.ssh", "/Users/x/a/.git/b", "/Users/x/Passwords", "/Users/x/A.app"] { #expect(Rules.refusal(p, home: "/Users/x") != nil, "\(p)") }
+        for p in ["/Users/x/Documents", "/Volumes/Stick", "/Users/x/Desktop/Library of poems"] { #expect(Rules.refusal(p, home: "/Users/x") == nil, "\(p)") }
+    }
+}

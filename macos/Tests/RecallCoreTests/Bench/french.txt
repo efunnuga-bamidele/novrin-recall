@@ -1,50 +1,62 @@
 # f01 | Entretien de la chaudière
 Le technicien a changé la soupape et purgé les six radiateurs lundi matin. Le brûleur a été nettoyé et les valeurs sont correctes. Le prochain entretien est prévu en octobre. La facture de 145 euros a été réglée par carte.
 ? m | pourquoi faisait-il si froid à la maison
+? h | réparation du chauffage central
 ? w | radiateurs soupape
 # f02 | Contrat de location
 Le locataire loue l'appartement de deux pièces au deuxième étage à partir du premier mars. Le loyer est de 780 euros par mois. Le préavis est de trois mois. Les animaux doivent être autorisés par le propriétaire.
 ? m | ai-je le droit d'avoir un chien
+? h | règles pour habiter le logement
 ? w | préavis loyer
 # f03 | Résultats d'analyse
 Votre cholestérol est légèrement élevé, les autres valeurs sont normales. La vitamine D est basse, nous conseillons un complément en hiver. Refaites l'analyse dans six mois. Aucun médicament n'est nécessaire.
 ? m | ce que le médecin a dit de ma santé
+? h | bilan médical
 ? w | cholestérol vitamine
 # f04 | Soupe de lentilles
 Faire revenir les oignons et les carottes dans l'huile d'olive. Ajouter les lentilles rouges, le cumin et un litre de bouillon. Laisser mijoter vingt minutes et mixer la moitié. Assaisonner avec du citron et du sel.
 ? m | idée de dîner végétarien facile
+? h | cuisiner un plat chaud aux légumes
 ? w | lentilles bouillon
 # f05 | Confirmation de vol
 Votre réservation est confirmée. Départ de Nantes le 12 juin à 07h35, arrivée à Lisbonne à 10h20. Un bagage de cabine et une valise de 23 kilos sont inclus. L'enregistrement ouvre 24 heures avant.
 ? m | voyage au Portugal
+? h | billet d'avion pour les vacances
 ? w | Nantes valise
 # f06 | Lettre à l'assurance
 Le 3 février, un tuyau a éclaté dans la salle de bains et l'eau a traversé le plafond de la cuisine. Le plâtre et deux placards sont abîmés. Les photos et le devis du plombier sont joints.
 ? m | déclarer une inondation dans le logement
+? h | dégâts des eaux à la maison
 ? w | devis plombier
 # f07 | Lettre de motivation
 Je pose ma candidature au poste de chef de projet dans votre service de construction. Depuis huit ans, je dirige des équipes de douze personnes et j'ai livré des ponts et des parkings à temps. Je peux commencer en septembre.
 ? m | chercher un nouvel emploi
+? h | pourquoi je suis un bon candidat
 ? w | ponts parkings
 # f08 | Sortie au musée
 Jeudi, la classe visite le musée d'histoire naturelle. Les enfants ont besoin d'un pique-nique, d'un imperméable et de quatre euros pour le tramway. Départ à 8h15, retour vers treize heures. Nous cherchons deux parents accompagnateurs.
 ? m | que doit apporter ma fille à l'école
+? h | les élèves partent avec la maîtresse
 ? w | tramway imperméable
 # f09 | Plan du jardin
 Semer les pois et les épinards dehors dès la mi-mars. Les tomates commencent sur le rebord de la fenêtre et vont dans la serre après les dernières gelées. Trois rangs de pommes de terre le long du mur.
 ? m | quand planter des légumes
+? h | cultiver sa propre nourriture
 ? w | serre gelées
 # f10 | Testament
 Je laisse ma maison et mes économies à mes deux enfants à parts égales. Mon frère reçoit le piano et la collection de timbres. Le refuge pour animaux reçoit cinq mille euros. Tout testament antérieur est annulé.
 ? m | qui hérite après le décès
+? h | qui reçoit mon argent quand je meurs
 ? w | timbres piano
 # f11 | Rendez-vous chez le dentiste
 Nous vous rappelons votre rendez-vous du mardi 9 septembre à 14h40. Un contrôle et un détartrage sont prévus. Apportez votre carte d'assuré et prévenez-nous un jour avant si vous ne pouvez pas venir.
 ? m | quand va-t-on examiner mes dents
+? h | visite pour les caries
 ? w | contrôle détartrage
 # f12 | Contrat de prêt
 La banque prête au client 18 000 euros à un taux fixe de 4,1 pour cent. Le remboursement se fait en soixante mensualités égales. Si deux mensualités manquent, la somme entière est due.
 ? m | emprunter de l'argent pour la cuisine
+? h | dette à rembourser
 ? w | mensualités taux
 ? n | physique quantique des quarks
 ? n | tricoter une écharpe
